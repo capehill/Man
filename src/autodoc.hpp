@@ -47,7 +47,7 @@ struct Toc {
     size_t end = 0; // byte offset where the table of contents ends (0 = no TOC)
 };
 
-// "a.library/Foob.library/Foo" -> "a.library/Foo". Long names in headers are
+// "ab.library/Foob.library/Foo" -> "ab.library/Foo". Long names in headers are
 // repeated at the right margin, truncated from the left and glued without a space.
 std::string unglueHeaderToken(std::string_view token);
 
@@ -72,6 +72,7 @@ bool sectionTitleMatches(std::string_view title, std::string_view wanted);
 // Helpers shared with other modules.
 std::string toLower(std::string_view s);
 bool equalsNoCase(std::string_view a, std::string_view b);
+bool lessNoCase(std::string_view a, std::string_view b);
 std::string expandTabs(std::string_view line, int tabWidth = 8);
 
 } // namespace autodoc

@@ -233,6 +233,32 @@ void testScanNoFormFeed()
     }
 }
 
+// No form feeds, and the first header has no repeat at the right margin.
+const std::string kNoFormFeedNoRepeatDoc = "TABLE OF CONTENTS\n"
+                                           "\n"
+                                           "x.library/One\n"
+                                           "x.library/Two\n"
+                                           "x.library/One\n"
+                                           "\n"
+                                           "   NAME\n"
+                                           "\tOne\n"
+                                           "x.library/Two                              x.library/Two\n"
+                                           "\n"
+                                           "   NAME\n"
+                                           "\tTwo\n";
+
+void testScanNoFormFeedNoRepeat()
+{
+    const autodoc::Toc toc = autodoc::readToc(kNoFormFeedNoRepeatDoc);
+    CHECK_EQ(toc.names.size(), size_t(2)); // the repeated name is the first header
+    const std::vector<Entry> entries = autodoc::scanEntries(kNoFormFeedNoRepeatDoc);
+    CHECK_EQ(entries.size(), size_t(2));
+    if (entries.size() == 2) {
+        CHECK_EQ(entries[0].fullName, std::string("x.library/One"));
+        CHECK_EQ(entries[1].fullName, std::string("x.library/Two"));
+    }
+}
+
 void testScanNoToc()
 {
     const std::vector<Entry> entries = autodoc::scanEntries(kNoTocDoc);
@@ -345,6 +371,18 @@ void testQuery()
     q = man::parseQuery("#?Vec#?");
     CHECK(q.pattern);
 
+    q = man::parseQuery("dos.library/Open()"); // as written in SEE ALSO
+    CHECK(!q.pattern);
+    CHECK_EQ(q.name, std::string("Open"));
+
+    // SEARCH: C code is plain text, "#?" makes a pattern
+    CHECK(!man::isSearchPattern("#include"));
+    CHECK(!man::isSearchPattern("AllocVecTags()"));
+    CHECK(!man::isSearchPattern("MEMF_ANY|MEMF_CLEAR"));
+    CHECK(!man::isSearchPattern("struct Task *"));
+    CHECK(man::isSearchPattern("#?CLEAR"));
+    CHECK_EQ(man::searchLinePattern("a|b"), std::string("#?(a|b)#?"));
+
     const std::vector<Entry> entries = autodoc::scanEntries(kBasicDoc);
     CHECK_EQ(man::findExact(entries, man::parseQuery("dothing")).size(), size_t(1));
     CHECK_EQ(man::findExact(entries, man::parseQuery("test/DoThing")).size(), size_t(1));
@@ -380,6 +418,15 @@ void testPattern()
     CHECK(m && m("AllocVec") && !m("FreeVec"));
 
     CHECK(!platform::compilePattern("(abc"));
+
+    // SEARCH line patterns, including a top-level '|'
+    m = platform::compilePattern(man::searchLinePattern("MEMF_ANY|MEMF_CLEAR"));
+    CHECK(m && m("  flags = MEMF_CLEAR;") && m("MEMF_ANY") && !m("MEMF_SHARED"));
+    m = platform::compilePattern(man::searchLinePattern("#?CLEAR"));
+    CHECK(m && m("x MEMF_CLEAR y") && !m("MEMF_ANY"));
+
+    CHECK(autodoc::lessNoCase("AutoDocs/amiga.doc", "AutoDocs/Zlib.doc"));
+    CHECK(!autodoc::lessNoCase("b", "A"));
 }
 
 void testIndex()
@@ -402,7 +449,7 @@ void testIndex()
         return std::nullopt;
     };
 
-    std::vector<man::FileInfo> files = {{"A:basic.doc", 100, 1}, {"A:plug.doc", 200, 2}};
+    std::vector<man::FileInfo> files = {{"A:basic.doc", kBasicDoc.size(), 1}, {"A:plug.doc", kNoFormFeedDoc.size(), 2}};
     man::Index index;
     CHECK_EQ(man::countStaleFiles(index, files), size_t(2));
     man::UpdateResult r = man::updateIndex(index, {"A:"}, files, reader);
@@ -436,7 +483,7 @@ void testIndex()
 
     // One file changed, one removed, one unreadable added
     basic = kNoTocDoc;
-    files = {{"A:basic.doc", 101, 1}, {"A:missing.doc", 5, 5}};
+    files = {{"A:basic.doc", kNoTocDoc.size(), 3}, {"A:missing.doc", 5, 5}};
     reads.clear();
     r = man::updateIndex(index, {"A:"}, files, reader);
     CHECK(reads == (std::vector<std::string>{"A:basic.doc", "A:missing.doc"}));
@@ -454,6 +501,12 @@ void testIndex()
     CHECK(!man::Index::parse("#MANINDEX 2\nE\t0\t1\t2\tname\n").has_value()); // no file 0
     CHECK(!man::Index::parse("#MANINDEX 2\nF\t0\tx\t1\tpath\n").has_value());
     CHECK(man::Index::parse("#MANINDEX 2\n").has_value());
+
+    // Entry ranges must lie inside the file (the index is not trusted).
+    CHECK(man::Index::parse("#MANINDEX 2\nF\t0\t100\t1\tA:x.doc\nE\t0\t90\t10\ta/b\n").has_value());
+    CHECK(!man::Index::parse("#MANINDEX 2\nF\t0\t100\t1\tA:x.doc\nE\t0\t90\t11\ta/b\n").has_value());
+    CHECK(!man::Index::parse("#MANINDEX 2\nF\t0\t100\t1\tA:x.doc\nE\t0\t0\t0\ta/b\n").has_value());
+    CHECK(!man::Index::parse("#MANINDEX 2\nF\t0\t100\t1\tA:x.doc\nE\t0\t4294967280\t32\ta/b\n").has_value());
 }
 
 Entry makeEntry(const std::string& fullName)
@@ -677,6 +730,7 @@ int main(int argc, char** argv)
     testScanDuplicates();
     testScanNoFormFeed();
     testScanNoToc();
+    testScanNoFormFeedNoRepeat();
     testSections();
     testFormat();
     testQuery();

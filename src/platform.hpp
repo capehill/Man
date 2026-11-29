@@ -34,8 +34,9 @@ constexpr const char* kHelp =
     "SECTION   Show only these sections, comma separated: SYNOPSIS,RESULT\n"
     "          Plural and spaces are ignored: result, seealso\n"
     "SEARCH    List entries whose text contains this, with the first\n"
-    "          matching line. Combine with NAME or LIB to search fewer\n"
-    "          entries. A pattern is matched against whole lines.\n"
+    "          matching line. Plain text, case-insensitive; an AmigaDOS\n"
+    "          pattern only if it contains #?: SEARCH=#?(MEMF_ANY|MEMF_CLEAR)\n"
+    "          NAME or LIB limits the entries searched.\n"
     "LIST      List entry names instead of showing an entry\n"
     "FILES     List the indexed AutoDoc files\n"
     "REBUILD   Rebuild the index from scratch\n"
@@ -86,6 +87,9 @@ bool writeFileAtomic(const std::string& path, std::string_view data);
 // The .doc files of a directory sorted by name, or nothing if it cannot be read.
 std::optional<std::vector<man::FileInfo>> listDocFiles(const std::string& dir);
 
+// Same file or directory name: case-insensitive on AmigaOS, exact on the host.
+bool samePath(const std::string& a, const std::string& b);
+
 // "Man:Man.index" or "PROGDIR:Man.index"; nothing if neither is available.
 std::optional<std::string> indexPath();
 
@@ -99,7 +103,8 @@ inline std::string joinPath(const std::string& dir, const std::string& file)
     return (last == ':' || last == '/') ? dir + file : dir + "/" + file;
 }
 
-void writeOut(std::string_view text);
+// Returns false if the text could not be written.
+bool writeOut(std::string_view text);
 void writeErr(std::string_view text);
 
 bool isInteractive();

@@ -146,6 +146,13 @@ bool equalsNoCase(std::string_view a, std::string_view b)
     return true;
 }
 
+bool lessNoCase(std::string_view a, std::string_view b)
+{
+    const auto lower = [](char c) { return (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c; };
+    return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(),
+                                        [&](char x, char y) { return lower(x) < lower(y); });
+}
+
 std::string expandTabs(std::string_view line, int tabWidth)
 {
     std::string out;
@@ -229,8 +236,11 @@ Toc readToc(std::string_view text)
         if (t.empty()) {
             return true;
         }
-        if (line[0] == '\f' || hasSecondToken(t)) {
-            toc.end = offset; // first entry header
+        // Entry header (form feed, repeat at the right margin, or a name already
+        // listed), or indented entry text after a header without a repeat.
+        if (line[0] == '\f' || isBlank(line[0]) || hasSecondToken(t) ||
+            std::find(toc.names.begin(), toc.names.end(), t) != toc.names.end()) {
+            toc.end = offset;
             done = true;
             return false;
         }

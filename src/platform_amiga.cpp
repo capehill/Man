@@ -8,52 +8,28 @@
 #include <algorithm>
 #include <vector>
 
-static const char __attribute__((used)) versionTag[] = "$VER: Man 0.3 (29.11.2026)";
+static const char __attribute__((used)) versionTag[] = "$VER: Man 0.4 (29.11.2026)";
 static const char __attribute__((used)) stackCookie[] = "$STACK: 65536";
 
 namespace platform {
 
 namespace {
 
-bool equalsNoCase(std::string_view a, std::string_view b)
+using autodoc::equalsNoCase;
+
+bool write(BPTR file, std::string_view text)
 {
-    if (a.size() != b.size()) {
+    if (!file) {
         return false;
     }
-    for (size_t i = 0; i < a.size(); i++) {
-        char x = a[i];
-        char y = b[i];
-        if (x >= 'A' && x <= 'Z') {
-            x = char(x - 'A' + 'a');
-        }
-        if (y >= 'A' && y <= 'Z') {
-            y = char(y - 'A' + 'a');
-        }
-        if (x != y) {
-            return false;
-        }
-    }
-    return true;
+    return text.empty() || IDOS->Write(file, text.data(), int32(text.size())) == int32(text.size());
 }
 
-void write(BPTR file, std::string_view text)
+uint64_t stampOf(const struct DateStamp& date)
 {
-    if (file && !text.empty()) {
-        IDOS->Write(file, text.data(), int32(text.size()));
-    }
-}
-
-bool lessNoCase(const std::string& a, const std::string& b)
-{
-    return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
-        if (x >= 'A' && x <= 'Z') {
-            x = char(x - 'A' + 'a');
-        }
-        if (y >= 'A' && y <= 'Z') {
-            y = char(y - 'A' + 'a');
-        }
-        return x < y;
-    });
+    // Ticks since 1978, unique enough to notice changes.
+    return (uint64_t(date.ds_Days) * 24 * 60 + uint64_t(date.ds_Minute)) * 60 * TICKS_PER_SECOND +
+        uint64_t(date.ds_Tick);
 }
 
 APTR oldWindow = nullptr;
@@ -89,8 +65,10 @@ std::optional<int> parseArgs(int argc, char** /*argv*/, Options& options)
     rdargs->RDA_ExtHelp = (STRPTR)kHelp;
 
     if (!IDOS->ReadArgs((CONST_STRPTR)kTemplate, array, rdargs)) {
-        IDOS->PrintFault(IDOS->IoErr(), (CONST_STRPTR) "Man");
+        const int32 err = IDOS->IoErr();
+        IDOS->FreeArgs(rdargs); // dos.doc: ReadArgs() must always be matched by FreeArgs()
         IDOS->FreeDosObject(DOS_RDARGS, rdargs);
+        IDOS->PrintFault(err, (CONST_STRPTR) "Man");
         return kReturnFail;
     }
 
@@ -151,7 +129,7 @@ std::optional<std::string> readFileRange(const std::string& path, uint32_t offse
     size_t done = 0;
     if (IDOS->ChangeFilePosition(file, int64(offset), OFFSET_BEGINNING)) {
         while (done < length) {
-            const int32 bytes = IDOS->Read(file, data.data() + done, int32(length - done));
+            const int32 bytes = IDOS->Read(file, data.data() + done, int32(std::min<size_t>(length - done, 1 << 20)));
             if (bytes <= 0) {
                 break;
             }
@@ -180,11 +158,21 @@ bool writeFileAtomic(const std::string& path, std::string_view data)
         return false;
     }
 
-    // Rename() does not replace an existing file.
-    IDOS->Delete((CONST_STRPTR)path.c_str());
+    // Rename() does not replace an existing file, but works on a file another
+    // Man has open. Move the old index aside first, so a reader never blocks
+    // the update and there is always an index on disk.
+    const std::string old = path + ".old";
+    IDOS->Delete((CONST_STRPTR)old.c_str());
+    const bool movedOld = IDOS->Rename((CONST_STRPTR)path.c_str(), (CONST_STRPTR)old.c_str()) != 0;
     if (!IDOS->Rename((CONST_STRPTR)tmp.c_str(), (CONST_STRPTR)path.c_str())) {
+        if (movedOld) {
+            IDOS->Rename((CONST_STRPTR)old.c_str(), (CONST_STRPTR)path.c_str());
+        }
         IDOS->Delete((CONST_STRPTR)tmp.c_str());
         return false;
+    }
+    if (movedOld) {
+        IDOS->Delete((CONST_STRPTR)old.c_str()); // fails harmlessly while still open elsewhere
     }
     return true;
 }
@@ -200,15 +188,32 @@ std::optional<std::vector<man::FileInfo>> listDocFiles(const std::string& dir)
     std::vector<man::FileInfo> files;
     struct ExamineData* data;
     while ((data = IDOS->ExamineDir(context))) {
-        if (!EXD_IS_FILE(data) || !man::isDocFileName((const char*)data->Name)) {
+        if (!man::isDocFileName((const char*)data->Name)) {
             continue;
         }
         man::FileInfo info;
         info.path = joinPath(dir, (const char*)data->Name);
-        info.size = uint64_t(data->FileSize);
-        // Ticks since 1978, unique enough to notice changes.
-        info.stamp = (uint64_t(data->Date.ds_Days) * 24 * 60 + uint64_t(data->Date.ds_Minute)) * 60 * TICKS_PER_SECOND +
-            uint64_t(data->Date.ds_Tick);
+
+        if (EXD_IS_LINK(data)) { // check links first, as in the dos.doc examples
+            // ExamineObject() resolves links: use the target's size and date.
+            struct ExamineData* target =
+                IDOS->ExamineObjectTags(EX_StringNameInput, (CONST_STRPTR)info.path.c_str(), TAG_END);
+            if (!target) {
+                continue;
+            }
+            const bool isFile = EXD_IS_FILE(target);
+            info.size = uint64_t(target->FileSize);
+            info.stamp = stampOf(target->Date);
+            IDOS->FreeDosObject(DOS_EXAMINEDATA, target);
+            if (!isFile) {
+                continue;
+            }
+        } else if (EXD_IS_FILE(data)) {
+            info.size = uint64_t(data->FileSize);
+            info.stamp = stampOf(data->Date);
+        } else {
+            continue;
+        }
         files.push_back(std::move(info));
     }
     const bool ok = IDOS->IoErr() == ERROR_NO_MORE_ENTRIES;
@@ -218,7 +223,7 @@ std::optional<std::vector<man::FileInfo>> listDocFiles(const std::string& dir)
         return std::nullopt;
     }
     std::sort(files.begin(), files.end(),
-              [](const man::FileInfo& a, const man::FileInfo& b) { return lessNoCase(a.path, b.path); });
+              [](const man::FileInfo& a, const man::FileInfo& b) { return autodoc::lessNoCase(a.path, b.path); });
     return files;
 }
 
@@ -240,9 +245,14 @@ std::optional<std::string> indexPath()
     return std::nullopt; // resident without a Man: assign
 }
 
-void writeOut(std::string_view text)
+bool samePath(const std::string& a, const std::string& b)
 {
-    write(IDOS->Output(), text);
+    return equalsNoCase(a, b); // AmigaDOS names are case-insensitive
+}
+
+bool writeOut(std::string_view text)
+{
+    return write(IDOS->Output(), text);
 }
 
 void writeErr(std::string_view text)
@@ -264,8 +274,12 @@ bool breakRequested()
 std::function<bool(std::string_view)> compilePattern(std::string_view pattern)
 {
     std::string source;
-    for (char c : pattern) {
-        if (c == '*') {
+    for (size_t i = 0; i < pattern.size(); i++) {
+        const char c = pattern[i];
+        if (c == '\'' && i + 1 < pattern.size()) { // escaped character stays as it is
+            source += c;
+            source += pattern[++i];
+        } else if (c == '*') {
             source += "#?";
         } else {
             source += c;
@@ -281,8 +295,9 @@ std::function<bool(std::string_view)> compilePattern(std::string_view pattern)
     if (wild == 0) {
         return [source](std::string_view s) { return equalsNoCase(s, source); };
     }
-    return [parsed](std::string_view s) {
-        const std::string str(s);
+    // One buffer for the NUL-terminated copy; SEARCH calls this for every line.
+    return [parsed, str = std::string()](std::string_view s) mutable {
+        str.assign(s.data(), s.size());
         return IDOS->MatchPatternNoCase((CONST_STRPTR)parsed.data(), (CONST_STRPTR)str.c_str()) != 0;
     };
 }

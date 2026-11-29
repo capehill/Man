@@ -28,10 +28,23 @@ bool isPatternString(std::string_view s)
     return s.find_first_of("#?*()[]|~") != std::string_view::npos;
 }
 
+bool isSearchPattern(std::string_view term)
+{
+    return term.find("#?") != std::string_view::npos;
+}
+
+std::string searchLinePattern(std::string_view term)
+{
+    return "#?(" + std::string(term) + ")#?";
+}
+
 Query parseQuery(std::string_view input)
 {
     Query q;
     std::string_view rest = input;
+    if (rest.size() > 2 && rest.substr(rest.size() - 2) == "()") {
+        rest.remove_suffix(2); // "AllocVec()" as written in SEE ALSO
+    }
 
     const size_t arrow = rest.find("->");
     if (arrow != std::string_view::npos) {

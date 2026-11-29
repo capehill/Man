@@ -28,7 +28,7 @@ Man NAME,LIB=LIBRARY/K,SECTION/K,SEARCH/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOC
 | `LIB`        | Rajaa haun yhteen kirjastoon (moniselitteiset nimet, esim. `Obtain`/`Release`) |
 | `SECTION`    | Näytä vain osio(t): `SYNOPSIS`, `INPUTS`, `RESULT`, `SEE ALSO`… Pilkuilla useita: `SECTION=SYNOPSIS,RESULT` |
 | `LIST`       | Listaa nimet näyttämättä sisältöä (kirjaston kaikki funktiot tai kuvion osumat) |
-| `SEARCH`     | Vapaatekstihaku: listaa entryt, joiden tekstissä hakusana on, ja ensimmäisen osuvan rivin. `NAME` (myös kuvio) tai `LIB` rajaa haettavat entryt. Kuvio verrataan kokonaisiin riveihin. `LIST` jättää rivit pois |
+| `SEARCH`     | Vapaatekstihaku: listaa entryt, joiden tekstissä hakusana on, ja ensimmäisen osuvan rivin. `NAME` (myös kuvio) tai `LIB` rajaa haettavat entryt. Hakusana on tavallista tekstiä (C-koodin `#include`, `Foo()`, `a\|b`, `*ptr` toimivat sellaisinaan); AmigaDOS-kuvio vain, jos siinä on `#?`, ja kuvio saa osua mihin kohtaan riviä tahansa. `LIST` jättää rivit pois |
 | `FILES`      | Listaa indeksoidut AutoDoc-tiedostot |
 | `REBUILD`    | Pakota indeksin uudelleenrakennus (vaihe 2) |
 | `NOCOLOR`    | Ei korostuksia |
@@ -145,8 +145,10 @@ exec.library/AbortIO
 
 1. Luetaan tiedosto, poistetaan `\r` rivien lopusta.
 2. Jos ensimmäinen ei-tyhjä rivi on `TABLE OF CONTENTS`, sitä seuraavat rivit
-   ensimmäiseen otsikkoriviin asti ovat sisällysluettelo. Sitä käytetään vain
-   apuna (sääntö 3) ja tarkistukseen, ei totuutena.
+   ensimmäiseen otsikkoriviin asti ovat sisällysluettelo. Se päättyy riviin, joka
+   alkaa form feedillä, on sisennetty, sisältää toisen sanan (toisto oikeassa
+   reunassa) tai toistaa jo luetun nimen. Sisällysluetteloa käytetään vain apuna
+   (sääntö 3) ja tarkistukseen, ei totuutena.
 3. **Otsikkorivi** = rivi sarakkeessa 0, jonka ensimmäinen sana sisältää `/`, ja joko
    - rivi alkaa form feedillä, tai
    - sana löytyy sisällysluettelosta (docky.doc-tapaus).
@@ -259,15 +261,26 @@ Huomioita:
 
 **Ylläpito:**
 
-- Puuttuva tai virheellinen indeksi → rakennetaan automaattisesti.
+- Puuttuva tai virheellinen indeksi → rakennetaan automaattisesti. Indeksiin ei
+  luoteta: entryn alueen (offset + pituus) pitää mahtua tiedoston kokoon, muuten
+  koko indeksi hylätään.
+- Jos `DOCPATH`-hakemistoa ei voi lukea (taltio puuttuu), sen tiedostot säilyvät
+  indeksissä vanhoin tiedoin, eikä niitä skannata uudelleen, kun taltio palaa.
+- Ctrl-C indeksoinnin aikana keskeyttää ajon, eikä indeksiä tallenneta.
+- `DOCPATH`in kaksoiskappaleet karsitaan (AmigaOS:ssä kirjainkoosta riippumatta),
+  samoin saman tiedoston kaksoiskappaleet.
+- Hakemistolistauksessa seurataan linkkejä: linkitetty `.doc` indeksoidaan
+  kohteensa koon ja päiväyksen mukaan (`ExamineObject()` ratkaisee linkin).
 - Kun tiedostoja pitää lukea, interaktiivisessa shellissä näytetään
   `Man: indexing N files...`.
 - Jokaisella ajolla verrataan hakemistojen tiedostojen kokoa ja päiväystä
   indeksiin (pelkkä `ExamineDir`, ei tiedostojen lukemista). Muuttuneet tiedostot
   skannataan uudelleen, muut säilyvät.
 - `REBUILD` pakottaa täyden rakennuksen.
-- Kirjoitus väliaikaistiedostoon ja `Rename()` lopuksi → keskeytys ei korruptoi
-  indeksiä.
+- Kirjoitus väliaikaistiedostoon `Man.index.tmp`. Vanha indeksi siirretään
+  nimelle `Man.index.old`, uusi nimetään `Man.index`iksi ja vanha poistetaan.
+  `Rename()` toimii, vaikka toinen Man pitäisi vanhaa indeksiä auki, ja levyllä on
+  koko ajan jokin indeksi. Keskeytys ei korruptoi indeksiä.
 
 **Haku:** indeksi ladataan `std::vector<Entry>`-taulukoksi ja käydään läpi
 lineaarisesti. Noin 3 000 entryllä se riittää; lajittelu ja binäärihaku lisätään

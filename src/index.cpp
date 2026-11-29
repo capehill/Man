@@ -114,6 +114,10 @@ std::optional<Index> Index::parse(std::string_view text)
                 !parseNumber(f[1], e.offset) || !parseNumber(f[2], e.length) || f[3].empty()) {
                 return std::nullopt;
             }
+            // The index is not trusted: the range must lie inside the file.
+            if (e.length == 0 || uint64_t(e.offset) + e.length > index.files[e.file].size) {
+                return std::nullopt;
+            }
             e.fullName = std::string(f[3]);
             autodoc::setNameFields(e);
             index.entries.push_back(std::move(e));

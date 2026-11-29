@@ -25,6 +25,7 @@ Man exec LIST                  ; all exec.library entries
 Man FILES                      ; indexed AutoDoc files
 Man SEARCH=MEMF_SHARED LIB=exec ; entries mentioning MEMF_SHARED
 Man Alloc#? SEARCH=#?CLEAR LIST ; pattern search, names only
+Man SEARCH=#include LIB=dos    ; plain text: #, (), | and * are literal
 ```
 
 - `Man ?` shows the template; typing `?` again at the prompt shows help.
@@ -33,6 +34,8 @@ Man Alloc#? SEARCH=#?CLEAR LIST ; pattern search, names only
   (`result` matches `RESULTS`, `seealso` matches `SEE ALSO`).
 - `DOCPATH` is a semicolon-separated list of AutoDoc directories, default
   `SDK:Documentation/AutoDocs`.
+- `SEARCH` is plain, case-insensitive text; it is an AmigaDOS pattern only if it
+  contains `#?`, e.g. `SEARCH=#?(MEMF_ANY|MEMF_CLEAR)`.
 - SEE ALSO references found in the index are underlined. References to other
   libraries and ambiguous names are listed with their full names after the
   entry, ready to copy into the next command.

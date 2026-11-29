@@ -3,7 +3,6 @@
 #include "platform.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -17,18 +16,7 @@ namespace platform {
 
 namespace {
 
-bool equalsNoCase(std::string_view a, std::string_view b)
-{
-    if (a.size() != b.size()) {
-        return false;
-    }
-    for (size_t i = 0; i < a.size(); i++) {
-        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) {
-            return false;
-        }
-    }
-    return true;
-}
+using autodoc::equalsNoCase;
 
 void error(const std::string& message)
 {
@@ -235,6 +223,7 @@ bool writeFileAtomic(const std::string& path, std::string_view data)
             return false;
         }
         out.write(data.data(), std::streamsize(data.size()));
+        out.close(); // flush now, so a full disk is noticed
         if (!out) {
             std::remove(tmp.c_str());
             return false;
@@ -256,9 +245,14 @@ std::optional<std::vector<man::FileInfo>> listDocFiles(const std::string& dir)
         return std::nullopt;
     }
     std::vector<man::FileInfo> files;
-    for (const fs::directory_entry& e : it) {
+    // increment(ec) instead of range-for, which throws on errors
+    for (; it != fs::directory_iterator(); it.increment(ec)) {
+        if (ec) {
+            return std::nullopt;
+        }
+        const fs::directory_entry& e = *it;
         const std::string name = e.path().filename().string();
-        if (!e.is_regular_file(ec) || !man::isDocFileName(name)) {
+        if (!e.is_regular_file(ec) || !man::isDocFileName(name)) { // follows symlinks
             continue;
         }
         man::FileInfo info;
@@ -267,8 +261,12 @@ std::optional<std::vector<man::FileInfo>> listDocFiles(const std::string& dir)
         info.stamp = uint64_t(e.last_write_time(ec).time_since_epoch().count());
         files.push_back(std::move(info));
     }
+    if (ec) {
+        return std::nullopt;
+    }
+    // Same order as on AmigaOS.
     std::sort(files.begin(), files.end(),
-              [](const man::FileInfo& a, const man::FileInfo& b) { return a.path < b.path; });
+              [](const man::FileInfo& a, const man::FileInfo& b) { return autodoc::lessNoCase(a.path, b.path); });
     return files;
 }
 
@@ -286,9 +284,14 @@ void cleanup()
 {
 }
 
-void writeOut(std::string_view text)
+bool samePath(const std::string& a, const std::string& b)
 {
-    std::fwrite(text.data(), 1, text.size(), stdout);
+    return a == b;
+}
+
+bool writeOut(std::string_view text)
+{
+    return std::fwrite(text.data(), 1, text.size(), stdout) == text.size() && std::fflush(stdout) == 0;
 }
 
 void writeErr(std::string_view text)

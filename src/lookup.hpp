@@ -19,6 +19,7 @@ using Matcher = std::function<bool(std::string_view)>;
 //   "exec.library/AllocVec"         -> {"exec.library"}, "AllocVec"
 //   "exec/debug/StackTrace"         -> {"exec", "debug"}, "StackTrace"
 //   "IExec->AllocVec"               -> {"Exec"}, "AllocVec"
+//   "AllocVec()"                    -> {}, "AllocVec"
 struct Query {
     std::vector<std::string> qualifiers;
     std::string name;
@@ -28,6 +29,13 @@ struct Query {
 Query parseQuery(std::string_view input);
 
 bool isPatternString(std::string_view s);
+
+// SEARCH terms are plain text unless they contain "#?"; C code is full of
+// other pattern characters (#include, Foo(), a|b, *ptr).
+bool isSearchPattern(std::string_view term);
+
+// AmigaDOS pattern that finds 'term' anywhere in a line.
+std::string searchLinePattern(std::string_view term);
 
 // "exec.library" -> "exec"
 std::string_view libraryBase(std::string_view library);

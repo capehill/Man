@@ -7,6 +7,9 @@
 #include "platform.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <exception>
+#include <new>
 #include <optional>
 #include <string>
 #include <vector>
@@ -42,14 +45,23 @@ public:
             platform::writeErr("***Break\n");
             return false;
         }
-        platform::writeOut(buffer_);
+        const bool written = platform::writeOut(buffer_);
         buffer_.clear();
+        if (!written) {
+            broken_ = true;
+            failed_ = true;
+            return false;
+        }
         return true;
     }
+
+    // Output could not be written, e.g. a full disk on redirection.
+    bool failed() const { return failed_; }
 
 private:
     std::string buffer_;
     bool broken_ = false;
+    bool failed_ = false;
 };
 
 // Restores DOS requesters on every return path.
@@ -74,8 +86,22 @@ std::string join(const std::vector<std::string>& items, const std::string& separ
     return out;
 }
 
+// A directory that cannot be read now (volume not mounted) keeps its old index
+// data, so it is not dropped from the index and rescanned next time.
+void keepFilesOf(const Index& index, const std::string& dir, std::vector<man::FileInfo>& current)
+{
+    const std::string prefix = platform::joinPath(dir, "");
+    for (const man::FileInfo& f : index.files) {
+        if (f.path.size() > prefix.size() && platform::samePath(f.path.substr(0, prefix.size()), prefix) &&
+            f.path.find_first_of("/:", prefix.size()) == std::string::npos) {
+            current.push_back(f);
+        }
+    }
+}
+
 // Loads the saved index and brings it up to date with the AutoDoc directories.
-std::optional<Index> loadIndex(const std::vector<std::string>& dirs, bool rebuild)
+// On failure returns nothing and sets 'rc'.
+std::optional<Index> loadIndex(const std::vector<std::string>& dirs, bool rebuild, int& rc)
 {
     const std::optional<std::string> path = platform::indexPath();
 
@@ -96,18 +122,25 @@ std::optional<Index> loadIndex(const std::vector<std::string>& dirs, bool rebuil
         std::optional<std::vector<man::FileInfo>> files = platform::listDocFiles(dir);
         if (!files) {
             error("cannot read directory " + dir);
+            keepFilesOf(index, dir, current);
             continue;
         }
         readableDirs++;
         for (man::FileInfo& f : *files) {
-            const bool duplicate = std::any_of(current.begin(), current.end(),
-                                               [&](const man::FileInfo& c) { return c.path == f.path; });
-            if (!duplicate) {
-                current.push_back(std::move(f));
+            if (f.path.find_first_of("\t\n") != std::string::npos) {
+                error("skipping " + f.path + ": tab or newline in the name");
+                continue;
             }
+            // "AutoDocs" and "AutoDocs/" give the same paths.
+            if (std::any_of(current.begin(), current.end(),
+                            [&](const man::FileInfo& c) { return platform::samePath(c.path, f.path); })) {
+                continue;
+            }
+            current.push_back(std::move(f));
         }
     }
     if (readableDirs == 0) {
+        rc = kReturnError;
         return std::nullopt;
     }
 
@@ -116,7 +149,21 @@ std::optional<Index> loadIndex(const std::vector<std::string>& dirs, bool rebuil
         platform::writeErr("Man: indexing " + std::to_string(stale) + (stale == 1 ? " file...\n" : " files...\n"));
     }
 
-    const man::UpdateResult result = man::updateIndex(index, dirs, current, platform::readFile);
+    // Ctrl-C stops indexing; nothing is saved then.
+    bool broken = false;
+    const man::FileReader reader = [&broken](const std::string& file) -> std::optional<std::string> {
+        if (broken || platform::breakRequested()) {
+            broken = true;
+            return std::nullopt;
+        }
+        return platform::readFile(file);
+    };
+    const man::UpdateResult result = man::updateIndex(index, dirs, current, reader);
+    if (broken) {
+        platform::writeErr("***Break\n");
+        rc = kReturnWarn;
+        return std::nullopt;
+    }
     for (const std::string& f : result.errors) {
         error("cannot read " + f);
     }
@@ -180,7 +227,12 @@ int showEntries(Printer& out, const Index& index, const EntryList& entries, cons
             return kReturnWarn;
         }
         first = false;
-        std::vector<std::string> lines = result.lines;
+        for (const std::string& line : result.lines) {
+            if (!out.line(line)) {
+                return kReturnWarn;
+            }
+        }
+
         // Only the references that cannot be reached by their plain name.
         std::vector<const Entry*> qualified;
         for (const Entry* r : result.references) {
@@ -189,11 +241,10 @@ int showEntries(Printer& out, const Index& index, const EntryList& entries, cons
             }
         }
         const std::vector<std::string> references = man::formatReferences(qualified);
-        if (!references.empty()) {
-            lines.emplace_back();
-            lines.insert(lines.end(), references.begin(), references.end());
+        if (!references.empty() && !out.line("")) {
+            return kReturnWarn;
         }
-        for (const std::string& line : lines) {
+        for (const std::string& line : references) {
             if (!out.line(line)) {
                 return kReturnWarn;
             }
@@ -206,10 +257,10 @@ int showEntries(Printer& out, const Index& index, const EntryList& entries, cons
 int searchEntries(Printer& out, const Index& index, EntryList candidates, const std::string& term, bool namesOnly,
                   bool color)
 {
-    const bool pattern = man::isPatternString(term);
+    const bool pattern = man::isSearchPattern(term);
     man::Matcher matches;
     if (pattern) {
-        matches = platform::compilePattern("#?" + term + "#?");
+        matches = platform::compilePattern(man::searchLinePattern(term));
         if (!matches) {
             error("bad pattern '" + term + "'");
             return kReturnFail;
@@ -238,7 +289,7 @@ int searchEntries(Printer& out, const Index& index, EntryList candidates, const 
         }
         for (; i < candidates.size() && candidates[i]->file == file; i++) {
             const Entry* e = candidates[i];
-            if (!text || size_t(e->offset) + e->length > text->size()) {
+            if (!text || uint64_t(e->offset) + e->length > text->size()) {
                 continue;
             }
             const std::optional<std::string_view> line =
@@ -302,7 +353,7 @@ void printNotFound(const Index& index, const man::Query& query, const std::strin
     }
 }
 
-int run(const platform::Options& opts)
+int runCommand(Printer& out, const platform::Options& opts)
 {
     const bool onlyIndex = opts.rebuild || opts.files;
     if (opts.name.empty() && opts.lib.empty() && opts.search.empty() && !opts.list && !onlyIndex) {
@@ -311,14 +362,25 @@ int run(const platform::Options& opts)
         return kReturnFail;
     }
 
-    const std::vector<std::string> dirs =
-        opts.docPath.empty() ? platform::defaultDocDirs() : man::splitList(opts.docPath, ';');
-    const std::optional<Index> index = loadIndex(dirs, opts.rebuild);
-    if (!index) {
-        return kReturnError;
+    // Duplicates (also in another case on AmigaOS) would double every entry.
+    std::vector<std::string> dirs;
+    for (const std::string& d :
+         opts.docPath.empty() ? platform::defaultDocDirs() : man::splitList(opts.docPath, ';')) {
+        if (std::none_of(dirs.begin(), dirs.end(), [&](const std::string& x) { return platform::samePath(x, d); })) {
+            dirs.push_back(d);
+        }
+    }
+    if (dirs.empty()) {
+        error("no AutoDoc directories in DOCPATH");
+        return kReturnFail;
     }
 
-    Printer out;
+    int rc = kReturnError;
+    const std::optional<Index> index = loadIndex(dirs, opts.rebuild, rc);
+    if (!index) {
+        return rc;
+    }
+
     if (opts.files) {
         return listFiles(out, *index);
     }
@@ -330,14 +392,18 @@ int run(const platform::Options& opts)
         return man::resolveReference(index->entries, from, reference);
     };
 
-    EntryList all;
-    for (const Entry& e : index->entries) {
-        all.push_back(&e);
-    }
+    auto allEntries = [&index]() {
+        EntryList all;
+        all.reserve(index->entries.size());
+        for (const Entry& e : index->entries) {
+            all.push_back(&e);
+        }
+        return all;
+    };
 
     if (opts.name.empty()) {
         if (!opts.search.empty()) {
-            const EntryList candidates = opts.lib.empty() ? all : man::findLibrary(index->entries, opts.lib);
+            const EntryList candidates = opts.lib.empty() ? allEntries() : man::findLibrary(index->entries, opts.lib);
             if (candidates.empty()) {
                 error("no library '" + opts.lib + "' found");
                 return kReturnWarn;
@@ -353,12 +419,12 @@ int run(const platform::Options& opts)
             return showLibrary(out, *index, library, opts.list, format);
         }
         if (opts.list) {
-            return listEntries(out, all);
+            return listEntries(out, allEntries());
         }
         // REBUILD alone
-        platform::writeOut("Man: " + std::to_string(index->entries.size()) + " entries in " +
-                           std::to_string(index->files.size()) + " files\n");
-        return kReturnOk;
+        out.line("Man: " + std::to_string(index->entries.size()) + " entries in " +
+                 std::to_string(index->files.size()) + " files");
+        return out.flush() ? kReturnOk : kReturnWarn;
     }
 
     man::Query query = man::parseQuery(opts.name);
@@ -406,14 +472,32 @@ int run(const platform::Options& opts)
     return showEntries(out, *index, matches, format);
 }
 
+int run(const platform::Options& opts)
+{
+    Printer out;
+    const int rc = runCommand(out, opts);
+    if (out.failed()) {
+        error("cannot write the output");
+        return std::max(rc, kReturnError);
+    }
+    return rc;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
     PlatformSession session;
-    platform::Options opts;
-    if (const std::optional<int> rc = platform::parseArgs(argc, argv, opts)) {
-        return *rc;
+    try {
+        platform::Options opts;
+        if (const std::optional<int> rc = platform::parseArgs(argc, argv, opts)) {
+            return *rc;
+        }
+        return run(opts);
+    } catch (const std::bad_alloc&) {
+        error("out of memory");
+    } catch (const std::exception& e) {
+        error(std::string("internal error: ") + e.what());
     }
-    return run(opts);
+    return kReturnFail;
 }
