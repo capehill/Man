@@ -1,7 +1,7 @@
 #pragma once
 
 // Index of all entries in all AutoDoc files. Pure C++, no OS dependencies.
-// File format: DESIGN.md, section 5.
+// File format: docs/FORMAT.md, "Index".
 
 #include "autodoc.hpp"
 

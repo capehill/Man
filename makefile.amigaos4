@@ -1,10 +1,9 @@
-# AmigaOS 4 build (newlib).
+# AmigaOS 4 build (newlib), natively or with a cross compiler:
 #   make -f makefile.amigaos4
-# Cross compiling: make -f makefile.amigaos4 COMPILER=ppc-amigaos-g++ STRIP=ppc-amigaos-strip
 
-COMPILER = g++
-STRIP = strip
-CFLAGS = -Wall -Wextra -std=c++20 -O2 -ggdb
+COMPILER = ppc-amigaos-g++
+STRIP = ppc-amigaos-strip
+CFLAGS = -Wall -Wextra -std=c++20 -O2 -gstabs
 LIBS = -lauto -athread=native
 OBJDIR = obj/amigaos4
 NAME = Man

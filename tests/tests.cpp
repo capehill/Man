@@ -1,5 +1,5 @@
 // Host unit tests. The fixtures below are synthetic text that mimics the
-// quirks found in the SDK AutoDocs (DESIGN.md, section 3.1); the SDK files
+// quirks found in the SDK AutoDocs (docs/FORMAT.md); the SDK files
 // themselves are not part of the repository.
 //
 // Usage: man-tests [AutoDocs-directory]

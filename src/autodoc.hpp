@@ -1,7 +1,7 @@
 #pragma once
 
 // AutoDoc file parsing. Pure C++, no OS dependencies.
-// The format rules are documented in DESIGN.md, section 3.
+// The format rules are documented in docs/FORMAT.md.
 
 #include <cstdint>
 #include <string>

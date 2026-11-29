@@ -2,10 +2,10 @@
 
 Shows AutoDoc entries in the AmigaOS 4 shell, like `man` on Unix.
 
-Status: phase 3. All AutoDocs in the AutoDoc directories are indexed and
-searchable, and SEE ALSO references are resolved.
-See [DESIGN.md](DESIGN.md) (in Finnish) for the plan and the AutoDoc format
-notes.
+Status: working on AmigaOS 4, not released yet. All AutoDocs in the AutoDoc
+directories are indexed and searchable, and SEE ALSO references are resolved.
+See [docs/FORMAT.md](docs/FORMAT.md) for the AutoDoc format quirks, parser
+rules and the index format.
 
 ## Usage
 
@@ -55,7 +55,7 @@ Path Man: ADD
 
 ## Building
 
-On AmigaOS 4 (newlib):
+On AmigaOS 4 (newlib), or with an AmigaOS 4 cross compiler (`ppc-amigaos-g++`):
 
 ```
 make -f makefile.amigaos4
@@ -71,3 +71,23 @@ make -f makefile.macos test
 
 Unix shells treat `#`, `?` and `*` specially, so quote patterns there:
 `./man-macos '#?Semaphore#?'`.
+
+## Design notes
+
+- Everything that touches the OS is in `src/platform_amiga.cpp` (AmigaOS 4) and
+  `src/platform_posix.cpp` (host). The parser, index, lookup and formatting are
+  plain C++, so they are tested on the host against synthetic fixtures and, when
+  present, the real SDK AutoDocs.
+- The SDK AutoDocs are copyrighted and not part of the repository (`AutoDocs/` is
+  ignored); the test fixtures only imitate their quirks.
+- Choices that the code alone does not explain, such as why `SEARCH` is plain text
+  and how the index is replaced, are in [docs/FORMAT.md](docs/FORMAT.md).
+
+## Before the 1.1 release
+
+- [ ] Version 1.1 and the release date in the `$VER` string in
+      `src/platform_amiga.cpp`.
+- [ ] Check that the name `Man` is not taken on Aminet or OS4Depot.
+- [ ] Review the usage and installation instructions in this README.
+- [ ] `Man.readme` in Aminet or OS4Depot format.
+- [ ] A license, if the source is published.
