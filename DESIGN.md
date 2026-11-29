@@ -267,6 +267,8 @@ Huomioita:
 - Jos `DOCPATH`-hakemistoa ei voi lukea (taltio puuttuu), sen tiedostot säilyvät
   indeksissä vanhoin tiedoin, eikä niitä skannata uudelleen, kun taltio palaa.
 - Ctrl-C indeksoinnin aikana keskeyttää ajon, eikä indeksiä tallenneta.
+- AmigaOS-resurssit (tiedostokahvat, hakemistokonteksti, `RDArgs`) vapautetaan
+  RAII-kääreillä myös silloin, kun muisti loppuu kesken (`main()` sieppaa `bad_alloc`in).
 - `DOCPATH`in kaksoiskappaleet karsitaan (AmigaOS:ssä kirjainkoosta riippumatta),
   samoin saman tiedoston kaksoiskappaleet.
 - Hakemistolistauksessa seurataan linkkejä: linkitetty `.doc` indeksoidaan
@@ -279,8 +281,9 @@ Huomioita:
 - `REBUILD` pakottaa täyden rakennuksen.
 - Kirjoitus väliaikaistiedostoon `Man.index.tmp`. Vanha indeksi siirretään
   nimelle `Man.index.old`, uusi nimetään `Man.index`iksi ja vanha poistetaan.
-  `Rename()` toimii, vaikka toinen Man pitäisi vanhaa indeksiä auki, ja levyllä on
-  koko ajan jokin indeksi. Keskeytys ei korruptoi indeksiä.
+  `Rename()` toimii, vaikka toinen Man pitäisi vanhaa indeksiä auki. Indeksi ei ole
+  koskaan puoliksi kirjoitettu; kahden `Rename()`-kutsun välissä sitä ei hetkeen ole
+  lainkaan, jolloin samaan aikaan käynnistyvä Man rakentaa sen uudelleen.
 
 **Haku:** indeksi ladataan `std::vector<Entry>`-taulukoksi ja käydään läpi
 lineaarisesti. Noin 3 000 entryllä se riittää; lajittelu ja binäärihaku lisätään

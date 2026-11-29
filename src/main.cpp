@@ -86,6 +86,15 @@ std::string join(const std::vector<std::string>& items, const std::string& separ
     return out;
 }
 
+// Adds a file unless it is already listed ("AutoDocs" and "AutoDocs/" give the same paths).
+void addFile(std::vector<man::FileInfo>& current, man::FileInfo file)
+{
+    if (std::none_of(current.begin(), current.end(),
+                     [&](const man::FileInfo& c) { return platform::samePath(c.path, file.path); })) {
+        current.push_back(std::move(file));
+    }
+}
+
 // A directory that cannot be read now (volume not mounted) keeps its old index
 // data, so it is not dropped from the index and rescanned next time.
 void keepFilesOf(const Index& index, const std::string& dir, std::vector<man::FileInfo>& current)
@@ -94,7 +103,7 @@ void keepFilesOf(const Index& index, const std::string& dir, std::vector<man::Fi
     for (const man::FileInfo& f : index.files) {
         if (f.path.size() > prefix.size() && platform::samePath(f.path.substr(0, prefix.size()), prefix) &&
             f.path.find_first_of("/:", prefix.size()) == std::string::npos) {
-            current.push_back(f);
+            addFile(current, f);
         }
     }
 }
@@ -131,12 +140,7 @@ std::optional<Index> loadIndex(const std::vector<std::string>& dirs, bool rebuil
                 error("skipping " + f.path + ": tab or newline in the name");
                 continue;
             }
-            // "AutoDocs" and "AutoDocs/" give the same paths.
-            if (std::any_of(current.begin(), current.end(),
-                            [&](const man::FileInfo& c) { return platform::samePath(c.path, f.path); })) {
-                continue;
-            }
-            current.push_back(std::move(f));
+            addFile(current, std::move(f));
         }
     }
     if (readableDirs == 0) {
@@ -211,8 +215,13 @@ int showEntries(Printer& out, const Index& index, const EntryList& entries, cons
     for (const Entry* e : entries) {
         const std::string& path = index.files[e->file].path;
         const std::optional<std::string> text = platform::readFileRange(path, e->offset, e->length);
-        if (!text || text->compare(0, e->fullName.size(), e->fullName) != 0) {
-            error("cannot read " + e->fullName + " from " + path + ", try REBUILD");
+        if (!text) {
+            error("cannot read " + e->fullName + " from " + path); // e.g. volume not mounted
+            rc = kReturnError;
+            continue;
+        }
+        if (text->compare(0, e->fullName.size(), e->fullName) != 0) {
+            error(path + " has changed, try REBUILD");
             rc = kReturnError;
             continue;
         }
@@ -366,7 +375,11 @@ int runCommand(Printer& out, const platform::Options& opts)
     std::vector<std::string> dirs;
     for (const std::string& d :
          opts.docPath.empty() ? platform::defaultDocDirs() : man::splitList(opts.docPath, ';')) {
-        if (std::none_of(dirs.begin(), dirs.end(), [&](const std::string& x) { return platform::samePath(x, d); })) {
+        // "X" and "X/" are the same directory.
+        const auto same = [&](const std::string& x) {
+            return platform::samePath(platform::joinPath(x, ""), platform::joinPath(d, ""));
+        };
+        if (std::none_of(dirs.begin(), dirs.end(), same)) {
             dirs.push_back(d);
         }
     }
@@ -495,7 +508,7 @@ int main(int argc, char** argv)
         }
         return run(opts);
     } catch (const std::bad_alloc&) {
-        error("out of memory");
+        platform::writeErr("Man: out of memory\n"); // no allocation here
     } catch (const std::exception& e) {
         error(std::string("internal error: ") + e.what());
     }

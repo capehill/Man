@@ -32,6 +32,77 @@ uint64_t stampOf(const struct DateStamp& date)
         uint64_t(date.ds_Tick);
 }
 
+// The guards below release DOS resources on every path, also when a
+// std::string allocation throws bad_alloc (main() catches it).
+
+class DosFile {
+public:
+    DosFile(const std::string& path, int32 mode) : file_(IDOS->Open((CONST_STRPTR)path.c_str(), mode)) {}
+    ~DosFile()
+    {
+        if (file_) {
+            IDOS->Close(file_);
+        }
+    }
+    DosFile(const DosFile&) = delete;
+    DosFile& operator=(const DosFile&) = delete;
+
+    BPTR get() const { return file_; }
+    explicit operator bool() const { return file_ != 0; }
+
+    // Closes now; false if Close() failed, e.g. buffered data was not written.
+    bool close()
+    {
+        const BPTR file = file_;
+        file_ = 0;
+        return file && IDOS->Close(file) != 0;
+    }
+
+private:
+    BPTR file_;
+};
+
+class DirContext {
+public:
+    explicit DirContext(APTR context) : context_(context) {}
+    ~DirContext() { IDOS->ReleaseDirContext(context_); } // NULL safe
+    DirContext(const DirContext&) = delete;
+    DirContext& operator=(const DirContext&) = delete;
+
+    APTR get() const { return context_; }
+
+private:
+    APTR context_;
+};
+
+class ArgsGuard {
+public:
+    ArgsGuard() : rdargs_((struct RDArgs*)IDOS->AllocDosObject(DOS_RDARGS, nullptr)) {}
+    ~ArgsGuard()
+    {
+        if (rdargs_) {
+            if (read_) {
+                IDOS->FreeArgs(rdargs_); // dos.doc: ReadArgs() must always be matched by FreeArgs()
+            }
+            IDOS->FreeDosObject(DOS_RDARGS, rdargs_);
+        }
+    }
+    ArgsGuard(const ArgsGuard&) = delete;
+    ArgsGuard& operator=(const ArgsGuard&) = delete;
+
+    struct RDArgs* get() const { return rdargs_; }
+
+    bool read(int32* array)
+    {
+        read_ = true;
+        return IDOS->ReadArgs((CONST_STRPTR)kTemplate, array, rdargs_) != nullptr;
+    }
+
+private:
+    struct RDArgs* rdargs_;
+    bool read_ = false;
+};
+
 APTR oldWindow = nullptr;
 
 } // namespace
@@ -57,18 +128,15 @@ std::optional<int> parseArgs(int argc, char** /*argv*/, Options& options)
     int32 array[ArgCount] = {};
 
     // Own RDArgs for the extended help text.
-    struct RDArgs* rdargs = (struct RDArgs*)IDOS->AllocDosObject(DOS_RDARGS, nullptr);
-    if (!rdargs) {
+    ArgsGuard args;
+    if (!args.get()) {
         IDOS->PrintFault(ERROR_NO_FREE_STORE, (CONST_STRPTR) "Man");
         return kReturnFail;
     }
-    rdargs->RDA_ExtHelp = (STRPTR)kHelp;
+    args.get()->RDA_ExtHelp = (STRPTR)kHelp;
 
-    if (!IDOS->ReadArgs((CONST_STRPTR)kTemplate, array, rdargs)) {
-        const int32 err = IDOS->IoErr();
-        IDOS->FreeArgs(rdargs); // dos.doc: ReadArgs() must always be matched by FreeArgs()
-        IDOS->FreeDosObject(DOS_RDARGS, rdargs);
-        IDOS->PrintFault(err, (CONST_STRPTR) "Man");
+    if (!args.read(array)) {
+        IDOS->PrintFault(IDOS->IoErr(), (CONST_STRPTR) "Man");
         return kReturnFail;
     }
 
@@ -91,15 +159,12 @@ std::optional<int> parseArgs(int argc, char** /*argv*/, Options& options)
     options.files = array[ArgFiles] != 0;
     options.rebuild = array[ArgRebuild] != 0;
     options.noColor = array[ArgNoColor] != 0;
-
-    IDOS->FreeArgs(rdargs);
-    IDOS->FreeDosObject(DOS_RDARGS, rdargs);
-    return std::nullopt;
+    return std::nullopt; // ArgsGuard frees the arguments after they were copied
 }
 
 std::optional<std::string> readFile(const std::string& path)
 {
-    BPTR file = IDOS->Open((CONST_STRPTR)path.c_str(), MODE_OLDFILE);
+    DosFile file(path, MODE_OLDFILE);
     if (!file) {
         return std::nullopt;
     }
@@ -107,10 +172,9 @@ std::optional<std::string> readFile(const std::string& path)
     std::string data;
     std::vector<char> buffer(32768);
     int32 bytes;
-    while ((bytes = IDOS->Read(file, buffer.data(), int32(buffer.size()))) > 0) {
+    while ((bytes = IDOS->Read(file.get(), buffer.data(), int32(buffer.size()))) > 0) {
         data.append(buffer.data(), size_t(bytes));
     }
-    IDOS->Close(file);
 
     if (bytes < 0) {
         return std::nullopt;
@@ -120,23 +184,23 @@ std::optional<std::string> readFile(const std::string& path)
 
 std::optional<std::string> readFileRange(const std::string& path, uint32_t offset, uint32_t length)
 {
-    BPTR file = IDOS->Open((CONST_STRPTR)path.c_str(), MODE_OLDFILE);
+    std::string data(length, '\0'); // before Open(), so a failed allocation leaves no file open
+    DosFile file(path, MODE_OLDFILE);
     if (!file) {
         return std::nullopt;
     }
 
-    std::string data(length, '\0');
     size_t done = 0;
-    if (IDOS->ChangeFilePosition(file, int64(offset), OFFSET_BEGINNING)) {
+    if (IDOS->ChangeFilePosition(file.get(), int64(offset), OFFSET_BEGINNING)) {
         while (done < length) {
-            const int32 bytes = IDOS->Read(file, data.data() + done, int32(std::min<size_t>(length - done, 1 << 20)));
+            const int32 bytes =
+                IDOS->Read(file.get(), data.data() + done, int32(std::min<size_t>(length - done, 1 << 20)));
             if (bytes <= 0) {
                 break;
             }
             done += size_t(bytes);
         }
     }
-    IDOS->Close(file);
 
     if (done != length) {
         return std::nullopt;
@@ -147,12 +211,13 @@ std::optional<std::string> readFileRange(const std::string& path, uint32_t offse
 bool writeFileAtomic(const std::string& path, std::string_view data)
 {
     const std::string tmp = path + ".tmp";
-    BPTR file = IDOS->Open((CONST_STRPTR)tmp.c_str(), MODE_NEWFILE);
+    const std::string old = path + ".old";
+    DosFile file(tmp, MODE_NEWFILE);
     if (!file) {
         return false;
     }
-    const bool written = IDOS->Write(file, data.data(), int32(data.size())) == int32(data.size());
-    const bool closed = IDOS->Close(file) != 0;
+    const bool written = IDOS->Write(file.get(), data.data(), int32(data.size())) == int32(data.size());
+    const bool closed = file.close();
     if (!written || !closed) {
         IDOS->Delete((CONST_STRPTR)tmp.c_str());
         return false;
@@ -160,8 +225,7 @@ bool writeFileAtomic(const std::string& path, std::string_view data)
 
     // Rename() does not replace an existing file, but works on a file another
     // Man has open. Move the old index aside first, so a reader never blocks
-    // the update and there is always an index on disk.
-    const std::string old = path + ".old";
+    // the update; the index is never half written.
     IDOS->Delete((CONST_STRPTR)old.c_str());
     const bool movedOld = IDOS->Rename((CONST_STRPTR)path.c_str(), (CONST_STRPTR)old.c_str()) != 0;
     if (!IDOS->Rename((CONST_STRPTR)tmp.c_str(), (CONST_STRPTR)path.c_str())) {
@@ -179,15 +243,15 @@ bool writeFileAtomic(const std::string& path, std::string_view data)
 
 std::optional<std::vector<man::FileInfo>> listDocFiles(const std::string& dir)
 {
-    APTR context = IDOS->ObtainDirContextTags(EX_StringNameInput, (CONST_STRPTR)dir.c_str(), EX_DataFields,
-                                              EXF_NAME | EXF_SIZE | EXF_DATE | EXF_TYPE, TAG_END);
-    if (!context) {
+    const DirContext context(IDOS->ObtainDirContextTags(EX_StringNameInput, (CONST_STRPTR)dir.c_str(), EX_DataFields,
+                                                        EXF_NAME | EXF_SIZE | EXF_DATE | EXF_TYPE, TAG_END));
+    if (!context.get()) {
         return std::nullopt;
     }
 
     std::vector<man::FileInfo> files;
     struct ExamineData* data;
-    while ((data = IDOS->ExamineDir(context))) {
+    while ((data = IDOS->ExamineDir(context.get()))) {
         if (!man::isDocFileName((const char*)data->Name)) {
             continue;
         }
@@ -216,8 +280,7 @@ std::optional<std::vector<man::FileInfo>> listDocFiles(const std::string& dir)
         }
         files.push_back(std::move(info));
     }
-    const bool ok = IDOS->IoErr() == ERROR_NO_MORE_ENTRIES;
-    IDOS->ReleaseDirContext(context);
+    const bool ok = IDOS->IoErr() == ERROR_NO_MORE_ENTRIES; // read before the context is released
 
     if (!ok) {
         return std::nullopt;
