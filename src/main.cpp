@@ -180,13 +180,91 @@ int showEntries(Printer& out, const Index& index, const EntryList& entries, cons
             return kReturnWarn;
         }
         first = false;
-        for (const std::string& line : result.lines) {
+        std::vector<std::string> lines = result.lines;
+        const std::vector<std::string> references = man::formatReferences(result.references);
+        if (!references.empty()) {
+            lines.emplace_back();
+            lines.insert(lines.end(), references.begin(), references.end());
+        }
+        for (const std::string& line : lines) {
             if (!out.line(line)) {
                 return kReturnWarn;
             }
         }
     }
     return out.flush() ? rc : kReturnWarn;
+}
+
+// Lists the candidates whose text contains 'term', with the first matching line.
+int searchEntries(Printer& out, const Index& index, EntryList candidates, const std::string& term, bool namesOnly,
+                  bool color)
+{
+    const bool pattern = man::isPatternString(term);
+    man::Matcher matches;
+    if (pattern) {
+        matches = platform::compilePattern("#?" + term + "#?");
+        if (!matches) {
+            error("bad pattern '" + term + "'");
+            return kReturnFail;
+        }
+    } else {
+        matches = [&term](std::string_view line) { return man::findNoCase(line, term) != std::string_view::npos; };
+    }
+
+    // One read per file.
+    std::stable_sort(candidates.begin(), candidates.end(), [](const Entry* a, const Entry* b) {
+        return a->file != b->file ? a->file < b->file : a->offset < b->offset;
+    });
+
+    size_t found = 0;
+    size_t i = 0;
+    while (i < candidates.size()) {
+        const uint32_t file = candidates[i]->file;
+        if (platform::breakRequested()) {
+            platform::writeErr("***Break\n");
+            return kReturnWarn;
+        }
+        const std::string& path = index.files[file].path;
+        const std::optional<std::string> text = platform::readFile(path);
+        if (!text) {
+            error("cannot read " + path);
+        }
+        for (; i < candidates.size() && candidates[i]->file == file; i++) {
+            const Entry* e = candidates[i];
+            if (!text || size_t(e->offset) + e->length > text->size()) {
+                continue;
+            }
+            const std::optional<std::string_view> line =
+                man::findLine(std::string_view(*text).substr(e->offset, e->length), matches);
+            if (!line) {
+                continue;
+            }
+            found++;
+            std::string output = e->fullName;
+            if (!namesOnly) {
+                std::string snippet = autodoc::expandTabs(*line);
+                const size_t start = snippet.find_first_not_of(' ');
+                snippet.erase(0, start == std::string::npos ? snippet.size() : start);
+                const size_t at = pattern ? std::string::npos : man::findNoCase(snippet, term);
+                if (color && at != std::string::npos) {
+                    snippet = snippet.substr(0, at) + man::bold(snippet.substr(at, term.size()), true) +
+                        snippet.substr(at + term.size());
+                }
+                output += ": " + snippet;
+            }
+            if (!out.line(output)) {
+                return kReturnWarn;
+            }
+        }
+    }
+    if (!out.flush()) {
+        return kReturnWarn;
+    }
+    if (found == 0) {
+        error("no entries contain '" + term + "'");
+        return kReturnWarn;
+    }
+    return kReturnOk;
 }
 
 // "Man dos": introduction entries such as --background--, or the entry list.
@@ -220,7 +298,7 @@ void printNotFound(const Index& index, const man::Query& query, const std::strin
 int run(const platform::Options& opts)
 {
     const bool onlyIndex = opts.rebuild || opts.files;
-    if (opts.name.empty() && opts.lib.empty() && !opts.list && !onlyIndex) {
+    if (opts.name.empty() && opts.lib.empty() && opts.search.empty() && !opts.list && !onlyIndex) {
         error("required argument missing");
         platform::writeErr(std::string("Usage: Man ") + platform::kTemplate + "\n\n" + platform::kHelp);
         return kReturnFail;
@@ -241,8 +319,24 @@ int run(const platform::Options& opts)
     man::FormatOptions format;
     format.color = !opts.noColor && platform::isInteractive();
     format.sections = man::splitList(opts.section, ',');
+    format.resolveReference = [&index](const Entry& from, std::string_view reference) {
+        return man::resolveReference(index->entries, from, reference);
+    };
+
+    EntryList all;
+    for (const Entry& e : index->entries) {
+        all.push_back(&e);
+    }
 
     if (opts.name.empty()) {
+        if (!opts.search.empty()) {
+            const EntryList candidates = opts.lib.empty() ? all : man::findLibrary(index->entries, opts.lib);
+            if (candidates.empty()) {
+                error("no library '" + opts.lib + "' found");
+                return kReturnWarn;
+            }
+            return searchEntries(out, *index, candidates, opts.search, opts.list, format.color);
+        }
         if (!opts.lib.empty()) {
             const EntryList library = man::findLibrary(index->entries, opts.lib);
             if (library.empty()) {
@@ -252,10 +346,6 @@ int run(const platform::Options& opts)
             return showLibrary(out, *index, library, opts.list, format);
         }
         if (opts.list) {
-            EntryList all;
-            for (const Entry& e : index->entries) {
-                all.push_back(&e);
-            }
             return listEntries(out, all);
         }
         // REBUILD alone
@@ -284,6 +374,9 @@ int run(const platform::Options& opts)
     if (matches.empty() && !query.pattern && query.qualifiers.empty()) {
         const EntryList library = man::findLibrary(index->entries, query.name);
         if (!library.empty()) {
+            if (!opts.search.empty()) {
+                return searchEntries(out, *index, library, opts.search, opts.list, format.color);
+            }
             return showLibrary(out, *index, library, opts.list, format);
         }
     }
@@ -291,6 +384,9 @@ int run(const platform::Options& opts)
     if (matches.empty()) {
         printNotFound(*index, query, opts.name);
         return kReturnWarn;
+    }
+    if (!opts.search.empty()) {
+        return searchEntries(out, *index, matches, opts.search, opts.list, format.color);
     }
     if (opts.list || (query.pattern && matches.size() > 1)) {
         return listEntries(out, matches);

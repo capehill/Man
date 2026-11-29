@@ -163,6 +163,10 @@ std::optional<int> parseArgs(int argc, char** argv, Options& options)
             if (!value(i, arg, eq, options.section)) {
                 return kReturnFail;
             }
+        } else if (equalsNoCase(key, "SEARCH")) {
+            if (!value(i, arg, eq, options.search)) {
+                return kReturnFail;
+            }
         } else if (equalsNoCase(key, "DOCPATH")) {
             if (!value(i, arg, eq, options.docPath)) {
                 return kReturnFail;

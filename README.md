@@ -2,14 +2,15 @@
 
 Shows AutoDoc entries in the AmigaOS 4 shell, like `man` on Unix.
 
-Status: phase 2. All AutoDocs in the AutoDoc directories are indexed.
+Status: phase 3. All AutoDocs in the AutoDoc directories are indexed and
+searchable, and SEE ALSO references are resolved.
 See [DESIGN.md](DESIGN.md) (in Finnish) for the plan and the AutoDoc format
 notes.
 
 ## Usage
 
 ```
-Man NAME,LIB=LIBRARY/K,SECTION/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOCPATH/K
+Man NAME,LIB=LIBRARY/K,SECTION/K,SEARCH/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOCPATH/K
 ```
 
 ```
@@ -22,6 +23,8 @@ Man OpenDevice LIB=exec        ; several devices document OpenDevice too
 Man dos                        ; introduction entries, or the entry list
 Man exec LIST                  ; all exec.library entries
 Man FILES                      ; indexed AutoDoc files
+Man SEARCH=MEMF_SHARED LIB=exec ; entries mentioning MEMF_SHARED
+Man Alloc#? SEARCH=#?CLEAR LIST ; pattern search, names only
 ```
 
 - `Man ?` shows the template; typing `?` again at the prompt shows help.
@@ -30,6 +33,8 @@ Man FILES                      ; indexed AutoDoc files
   (`result` matches `RESULTS`, `seealso` matches `SEE ALSO`).
 - `DOCPATH` is a semicolon-separated list of AutoDoc directories, default
   `SDK:Documentation/AutoDocs`.
+- SEE ALSO references found in the index are underlined, and listed with
+  their full names after the entry.
 - The index is `Man:Man.index`, or `PROGDIR:Man.index` without a `Man:`
   assign. It is built on the first run and updated when AutoDoc files change;
   `REBUILD` builds it from scratch.

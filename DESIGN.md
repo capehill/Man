@@ -19,7 +19,7 @@ jäsentäminen.
 Komento käyttää `ReadArgs()`-mallia, jotta se tuntuu Amiga-komennolta.
 
 ```
-Man NAME,LIB=LIBRARY/K,SECTION/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOCPATH/K
+Man NAME,LIB=LIBRARY/K,SECTION/K,SEARCH/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOCPATH/K
 ```
 
 | Argumentti   | Merkitys |
@@ -28,7 +28,7 @@ Man NAME,LIB=LIBRARY/K,SECTION/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOCPATH/K
 | `LIB`        | Rajaa haun yhteen kirjastoon (moniselitteiset nimet, esim. `Obtain`/`Release`) |
 | `SECTION`    | Näytä vain osio(t): `SYNOPSIS`, `INPUTS`, `RESULT`, `SEE ALSO`… Pilkuilla useita: `SECTION=SYNOPSIS,RESULT` |
 | `LIST`       | Listaa nimet näyttämättä sisältöä (kirjaston kaikki funktiot tai kuvion osumat) |
-| `SEARCH`     | Vapaatekstihaku entryjen sisällöstä (vaihe 3, ei vielä mallissa) |
+| `SEARCH`     | Vapaatekstihaku: listaa entryt, joiden tekstissä hakusana on, ja ensimmäisen osuvan rivin. `NAME` (myös kuvio) tai `LIB` rajaa haettavat entryt. Kuvio verrataan kokonaisiin riveihin. `LIST` jättää rivit pois |
 | `FILES`      | Listaa indeksoidut AutoDoc-tiedostot |
 | `REBUILD`    | Pakota indeksin uudelleenrakennus (vaihe 2) |
 | `NOCOLOR`    | Ei korostuksia |
@@ -110,6 +110,15 @@ exec.library/AbortIO
 - **86 nimeä esiintyy useammassa kirjastossa**, esim. `CMD_READ` (laitteet),
   `OpenDevice`, `AbortIO`, `BeginIO` (exec + laitteet + amiga.lib) ja
   `OM_ADDMEMBER` (luokat). Moniselitteisyyden käsittely on siis välttämätön.
+- `bsdsocket.doc` sisältää kaikki 92 entryään kahdesti identtisinä. Jäsennin ohittaa
+  entryn, jonka nimi ja teksti ovat samat kuin aiemman entryn samassa tiedostossa.
+
+**SEE ALSO -viittaukset** (2 989 riviä)
+
+- Muodot: `AllocVec()` (yleisin), `AllocVec`, `dos.library/Open()`,
+  `IDOS->Open()`, `intuition/OpenWindowTags()`, `console.device/function/OpenDevice`.
+- Seassa on include-tiedostoja (`exec/io.h`, `<dos/dos.h>`), escape-koodeja
+  (`ESC[4m`), versioita (`2.0`) ja proosaa (`"Basic Object-Oriented Programming"`).
 
 **Osiot**
 
@@ -218,7 +227,7 @@ Rivit ovat sarkaimella erotettuja; viimeinen kenttä saa sisältää välilyönt
 Kirjasto, interface ja nimi johdetaan koko nimestä latauksen yhteydessä.
 
 ```
-#MANINDEX 1
+#MANINDEX 2
 D	SDK:Documentation/AutoDocs
 F	<id>	<koko>	<aikaleima>	SDK:Documentation/AutoDocs/exec.doc
 E	<file-id>	<offset>	<pituus>	exec.library/debug/StackTrace
@@ -268,7 +277,14 @@ vain, jos mittaukset sitä vaativat.
 
 - Korostus ANSI/CSI-koodeilla (`ESC[1m` lihavointi osio-otsikoille ja funktion
   nimelle, `ESC[0m` palautus) vain kun `IsInteractive(Output())` ja ei `NOCOLOR`.
-- `SEE ALSO` -viittaukset voidaan korostaa erikseen.
+- `SEE ALSO` -viittaukset, jotka löytyvät indeksistä, alleviivataan (`ESC[4m`,
+  `ESC[24m`). Entryn perään tulostetaan `See also:` -rivi, jossa viittaukset ovat
+  täysin nimin (esim. `exec.library/RemDevice`) kopioitavaksi seuraavaan komentoon.
+- Viittauksen selvitys: ilman etuliitettä ensin sama kirjasto ja interface, sitten
+  sama kirjasto, sitten ainoa osuma koko indeksissä ja lopuksi ainoa `.library`-osuma.
+  Moniselitteinen viittaus jätetään selvittämättä. Tokenit jaetaan pilkuista ja
+  välilyönneistä; include-tiedostot, lainaukset ja escape-koodit ohitetaan.
+  SDK:n AutoDoceissa 85 % viittaustokeneista selviää, loput ovat lähinnä proosaa.
 - Sivutus: alkuun ei omaa sivutinta, vaan ohjataan `More`-komentoon tarvittaessa
   (`Man foo | More` tai `Man >T:x foo`). Oma `PAGE/S` myöhemmin, jos tarvetta.
 - Tabulaattorit laajennetaan välilyönneiksi.
@@ -339,9 +355,13 @@ Path Man: ADD
 - AmigaDOS-kuviot, `FILES`, `REBUILD`.
 - `Man:`-assignin tunnistus, `DOCPATH` usealla hakemistolla.
 
-**Vaihe 3 – mukavuudet**
-- `SEARCH` vapaatekstihaku, `SEE ALSO` -navigointi, korostukset hiottuna,
-  mahdollinen oma sivutin.
+**Vaihe 3 – mukavuudet** (toteutettu 29.11.2026, Amiga-käännös testaamatta)
+- `SEARCH`-vapaatekstihaku.
+- `SEE ALSO` -viittausten selvitys, alleviivaus ja `See also:` -rivi.
+- Oma sivutin jätettiin pois (päätös 29.11.2026); sivutus hoidetaan `More`-komennolla.
+  Interaktiivinen sivutin voisi myöhemmin käyttää samaa viittausten selvitystä.
+- Indeksin versio nostettiin 2:een, joten vanha indeksi rakennetaan automaattisesti
+  uudelleen.
 
 ## 9. Päätökset ja avoimet kysymykset
 

@@ -7,7 +7,8 @@ namespace man {
 
 namespace {
 
-const char* const kHeader = "#MANINDEX 1";
+// Version 2: duplicate entries are dropped (bsdsocket.doc).
+const char* const kHeader = "#MANINDEX 2";
 
 // Splits at tabs; the last field takes the rest of the line.
 std::vector<std::string_view> splitFields(std::string_view line, size_t count)

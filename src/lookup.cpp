@@ -131,6 +131,131 @@ size_t editDistanceNoCase(std::string_view a, std::string_view b)
     return prev[y.size()];
 }
 
+size_t findNoCase(std::string_view haystack, std::string_view needle)
+{
+    if (needle.empty()) {
+        return 0;
+    }
+    for (size_t i = 0; i + needle.size() <= haystack.size(); i++) {
+        if (equalsNoCase(haystack.substr(i, needle.size()), needle)) {
+            return i;
+        }
+    }
+    return std::string_view::npos;
+}
+
+std::optional<std::string_view> findLine(std::string_view entryText, const Matcher& matches)
+{
+    size_t pos = entryText.find('\n'); // skip the header line
+    while (pos != std::string_view::npos && pos < entryText.size()) {
+        pos++;
+        size_t eol = entryText.find('\n', pos);
+        if (eol == std::string_view::npos) {
+            eol = entryText.size();
+        }
+        std::string_view line = entryText.substr(pos, eol - pos);
+        if (!line.empty() && line.back() == '\r') {
+            line.remove_suffix(1);
+        }
+        if (matches(line)) {
+            return line;
+        }
+        pos = eol;
+    }
+    return std::nullopt;
+}
+
+std::vector<ReferenceToken> tokenizeReferences(std::string_view line)
+{
+    std::vector<ReferenceToken> tokens;
+    size_t pos = 0;
+    while (pos < line.size()) {
+        while (pos < line.size() && (line[pos] == ' ' || line[pos] == '\t' || line[pos] == ',')) {
+            pos++;
+        }
+        const size_t begin = pos;
+        while (pos < line.size() && line[pos] != ' ' && line[pos] != '\t' && line[pos] != ',') {
+            pos++;
+        }
+        if (begin == pos) {
+            continue;
+        }
+
+        std::string_view t = line.substr(begin, pos - begin);
+        size_t end = pos;
+        // "Foo().", "Foo();" -> "Foo"
+        while (!t.empty() && (t.back() == '.' || t.back() == ';' || t.back() == ':')) {
+            t.remove_suffix(1);
+            end--;
+        }
+        if (t.size() > 2 && t.substr(t.size() - 2) == "()") {
+            t.remove_suffix(2);
+        }
+        std::string plain(t); // "IDOS->Close" is fine, "<dos/dos.h>" is not
+        for (size_t arrow; (arrow = plain.find("->")) != std::string::npos;) {
+            plain.erase(arrow, 2);
+        }
+        if (t.empty() || plain.find_first_of("<>\"'()[]#*=") != std::string::npos) {
+            continue;
+        }
+        const size_t dot = t.rfind('.');
+        if (dot != std::string_view::npos && t.find('/') != std::string_view::npos && dot > t.rfind('/')) {
+            continue; // "exec/io.h", "devices/a1serial.h"
+        }
+        const char c = t[0];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '-')) {
+            continue;
+        }
+        tokens.push_back({begin, end, std::string(t)});
+    }
+    return tokens;
+}
+
+const Entry* resolveReference(const std::vector<Entry>& entries, const Entry& from, std::string_view reference)
+{
+    Query query = parseQuery(reference);
+    if (query.name.empty() || query.pattern) {
+        return nullptr;
+    }
+
+    EntryList matches = findExact(entries, query);
+    if (matches.empty() && query.qualifiers.size() > 1) {
+        // "console.device/function/OpenDevice": keep only the library part
+        query.qualifiers.resize(1);
+        matches = findExact(entries, query);
+    }
+    if (matches.empty()) {
+        return nullptr;
+    }
+    if (matches.size() == 1) {
+        return matches[0];
+    }
+
+    auto pick = [&](auto predicate) -> const Entry* {
+        const Entry* found = nullptr;
+        for (const Entry* e : matches) {
+            if (predicate(*e)) {
+                if (found) {
+                    return nullptr; // still ambiguous
+                }
+                found = e;
+            }
+        }
+        return found;
+    };
+
+    if (const Entry* e = pick([&](const Entry& e) { return e.library == from.library && e.interface == from.interface; })) {
+        return e;
+    }
+    if (const Entry* e = pick([&](const Entry& e) { return e.library == from.library; })) {
+        return e;
+    }
+    const std::string_view suffix = ".library";
+    return pick([&](const Entry& e) {
+        return e.library.size() > suffix.size() && e.library.compare(e.library.size() - suffix.size(), suffix.size(), suffix) == 0;
+    });
+}
+
 std::vector<std::string> suggest(const std::vector<Entry>& entries, std::string_view name, size_t maxCount)
 {
     if (name.empty()) {

@@ -108,6 +108,11 @@ const std::string kBasicDoc = "TABLE OF CONTENTS\n"
                               "\tvoid CrlfThing(void);\r\n"
                               "\f\n";
 
+// The same entry twice, as in bsdsocket.doc, and a same-named entry with other text.
+const std::string kDuplicateDoc = "\ftest.library/Dup\n   NAME\n\tDup\n"
+                                  "\ftest.library/Dup\n   NAME\n\tDup\n"
+                                  "\ftest.library/Dup\n   NAME\n\tDup, other text\n";
+
 // No form feeds at all: entries start at TOC names in column 0.
 const std::string kNoFormFeedDoc = "TABLE OF CONTENTS\n"
                                    "\n"
@@ -208,6 +213,12 @@ void testScanBasic()
     CHECK(copyright != nullptr && copyright->special);
 
     CHECK(findByFullName(entries, "test.library/VeryLongFunctionNameForGluing") != nullptr);
+}
+
+void testScanDuplicates()
+{
+    const std::vector<Entry> entries = autodoc::scanEntries(kDuplicateDoc);
+    CHECK_EQ(entries.size(), size_t(2));
 }
 
 void testScanNoFormFeed()
@@ -438,11 +449,107 @@ void testIndex()
 
     // Invalid index text
     CHECK(!man::Index::parse("").has_value());
-    CHECK(!man::Index::parse("#MANINDEX 2\n").has_value());
-    CHECK(!man::Index::parse("#MANINDEX 1\nX\tfoo\n").has_value());
-    CHECK(!man::Index::parse("#MANINDEX 1\nE\t0\t1\t2\tname\n").has_value()); // no file 0
-    CHECK(!man::Index::parse("#MANINDEX 1\nF\t0\tx\t1\tpath\n").has_value());
-    CHECK(man::Index::parse("#MANINDEX 1\n").has_value());
+    CHECK(!man::Index::parse("#MANINDEX 1\n").has_value()); // older version
+    CHECK(!man::Index::parse("#MANINDEX 2\nX\tfoo\n").has_value());
+    CHECK(!man::Index::parse("#MANINDEX 2\nE\t0\t1\t2\tname\n").has_value()); // no file 0
+    CHECK(!man::Index::parse("#MANINDEX 2\nF\t0\tx\t1\tpath\n").has_value());
+    CHECK(man::Index::parse("#MANINDEX 2\n").has_value());
+}
+
+Entry makeEntry(const std::string& fullName)
+{
+    Entry e;
+    e.fullName = fullName;
+    autodoc::setNameFields(e);
+    return e;
+}
+
+void testReferences()
+{
+    const std::vector<man::ReferenceToken> t =
+        man::tokenizeReferences("  AllocVec(), dos.library/Open(),  exec/io.h <dos/dos.h> \"Basic IDOS->Close(). ESC[4m 2.0 x/y.i");
+    std::vector<std::string> names;
+    for (const man::ReferenceToken& r : t) {
+        names.push_back(r.name);
+    }
+    CHECK(names == (std::vector<std::string>{"AllocVec", "dos.library/Open", "IDOS->Close"}));
+    if (t.size() == 3) {
+        CHECK_EQ(t[0].begin, size_t(2));
+        CHECK_EQ(t[0].end, size_t(12)); // "AllocVec()"
+        CHECK_EQ(t[2].end - t[2].begin, std::string("IDOS->Close()").size());
+    }
+
+    const std::vector<Entry> entries = {
+        makeEntry("exec.library/OpenDevice"), makeEntry("audio.device/OpenDevice"),
+        makeEntry("serial.device/OpenDevice"), makeEntry("exec.library/AllocVec"),
+        makeEntry("dos.library/Open"),         makeEntry("console.device/OpenDevice"),
+        makeEntry("exec.library/debug/Foo"),   makeEntry("exec.library/Foo"),
+    };
+    const Entry& audioX = entries[1];
+    const Entry& graphicsX = entries[4];
+
+    // Same library first
+    CHECK(man::resolveReference(entries, audioX, "OpenDevice") == &entries[1]);
+    // Unique .library match from elsewhere
+    CHECK(man::resolveReference(entries, graphicsX, "OpenDevice") == &entries[0]);
+    // Unique anywhere
+    CHECK(man::resolveReference(entries, audioX, "AllocVec") == &entries[3]);
+    // Qualified
+    CHECK(man::resolveReference(entries, graphicsX, "serial.device/OpenDevice") == &entries[2]);
+    CHECK(man::resolveReference(entries, graphicsX, "IExec->AllocVec") == &entries[3]);
+    // Extra qualifier dropped: "console.device/function/OpenDevice"
+    CHECK(man::resolveReference(entries, graphicsX, "console.device/function/OpenDevice") == &entries[5]);
+    // Same library and interface wins over the main interface
+    CHECK(man::resolveReference(entries, entries[6], "Foo") == &entries[6]);
+    CHECK(man::resolveReference(entries, entries[3], "Foo") == &entries[7]);
+    // Unknown
+    CHECK(man::resolveReference(entries, graphicsX, "Nothing") == nullptr);
+
+    // Formatting: underline and footer
+    const std::string doc = "\ftest.library/A\n"
+                            "\n"
+                            "   NAME\n"
+                            "\tA -- a\n"
+                            "\n"
+                            "   SEE ALSO\n"
+                            "\tB(), A(), C(), exec/io.h\n";
+    std::vector<Entry> docEntries = autodoc::scanEntries(doc);
+    docEntries.push_back(makeEntry("test.library/B"));
+    CHECK_EQ(docEntries.size(), size_t(2));
+    man::FormatOptions options;
+    options.color = true;
+    options.resolveReference = [&](const Entry& from, std::string_view ref) {
+        return man::resolveReference(docEntries, from, ref);
+    };
+    const man::FormatResult r =
+        man::formatEntry(docEntries[0], std::string_view(doc).substr(docEntries[0].offset, docEntries[0].length), options);
+    CHECK(!r.lines.empty() && r.lines.back() == "        \x1b[4mB()\x1b[24m, A(), C(), exec/io.h");
+    CHECK(r.references == std::vector<const Entry*>{&docEntries[1]}); // not itself, not C
+
+    options.color = false;
+    const man::FormatResult plain =
+        man::formatEntry(docEntries[0], std::string_view(doc).substr(docEntries[0].offset, docEntries[0].length), options);
+    CHECK(!plain.lines.empty() && plain.lines.back() == "        B(), A(), C(), exec/io.h");
+
+    const std::vector<const Entry*> refs = {&entries[0], &entries[1], &entries[2], &entries[3]};
+    const std::vector<std::string> footer = man::formatReferences(refs, 50);
+    CHECK(footer == (std::vector<std::string>{"See also: exec.library/OpenDevice",
+                                              "          audio.device/OpenDevice",
+                                              "          serial.device/OpenDevice",
+                                              "          exec.library/AllocVec"}));
+    CHECK(man::formatReferences({}).empty());
+}
+
+void testSearchHelpers()
+{
+    CHECK_EQ(man::findNoCase("Allocate MEMF_shared memory", "memf_SHARED"), size_t(9));
+    CHECK_EQ(man::findNoCase("abc", "abcd"), std::string_view::npos);
+
+    const std::string text = "test.library/Foo MEMF_ANY\r\n   NAME\r\n\tFoo -- uses MEMF_ANY\r\n";
+    const man::Matcher m = [](std::string_view l) { return man::findNoCase(l, "memf_any") != std::string_view::npos; };
+    const std::optional<std::string_view> line = man::findLine(text, m);
+    CHECK(line.has_value() && *line == "\tFoo -- uses MEMF_ANY"); // header skipped, '\r' stripped
+    CHECK(!man::findLine("only header MEMF_ANY", m).has_value());
 }
 
 // Checks against the real SDK AutoDocs when a directory is given.
@@ -527,6 +634,31 @@ void testRealAutoDocs(const std::string& dir)
     CHECK_EQ(bad, size_t(0));
     const std::optional<man::Index> parsed = man::Index::parse(index.serialize());
     CHECK(parsed.has_value() && parsed->entries.size() == index.entries.size());
+
+    // How many SEE ALSO references resolve (informational).
+    size_t tokens = 0;
+    size_t resolved = 0;
+    for (const Entry& e : index.entries) {
+        const std::optional<std::string> text = platform::readFileRange(index.files[e.file].path, e.offset, e.length);
+        if (!text) {
+            continue;
+        }
+        for (const autodoc::Section& sec : autodoc::parseEntry(*text).sections) {
+            if (!autodoc::sectionTitleMatches(sec.title, "SEE ALSO")) {
+                continue;
+            }
+            for (std::string_view l : sec.lines) {
+                for (const man::ReferenceToken& t : man::tokenizeReferences(l)) {
+                    tokens++;
+                    if (man::resolveReference(index.entries, e, t.name)) {
+                        resolved++;
+                    }
+                }
+            }
+        }
+    }
+    std::printf("SEE ALSO: %zu of %zu references resolved\n", resolved, tokens);
+    CHECK(resolved * 10 >= tokens * 7);
 }
 
 } // namespace
@@ -536,6 +668,7 @@ int main(int argc, char** argv)
     testUnglue();
     testSplitName();
     testScanBasic();
+    testScanDuplicates();
     testScanNoFormFeed();
     testScanNoToc();
     testSections();
@@ -543,6 +676,8 @@ int main(int argc, char** argv)
     testQuery();
     testPattern();
     testIndex();
+    testReferences();
+    testSearchHelpers();
     if (argc > 1) {
         testRealAutoDocs(argv[1]);
     }

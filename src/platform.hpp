@@ -20,7 +20,7 @@ constexpr int kReturnWarn = 5;
 constexpr int kReturnError = 10;
 constexpr int kReturnFail = 20;
 
-constexpr const char* kTemplate = "NAME,LIB=LIBRARY/K,SECTION/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOCPATH/K";
+constexpr const char* kTemplate = "NAME,LIB=LIBRARY/K,SECTION/K,SEARCH/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOCPATH/K";
 
 // Extended help: shown on AmigaOS when '?' is typed at the template prompt.
 constexpr const char* kHelp =
@@ -33,6 +33,9 @@ constexpr const char* kHelp =
     "LIB       Search only this library or device: LIB=dos\n"
     "SECTION   Show only these sections, comma separated: SYNOPSIS,RESULT\n"
     "          Plural and spaces are ignored: result, seealso\n"
+    "SEARCH    List entries whose text contains this, with the first\n"
+    "          matching line. Combine with NAME or LIB to search fewer\n"
+    "          entries. A pattern is matched against whole lines.\n"
     "LIST      List entry names instead of showing an entry\n"
     "FILES     List the indexed AutoDoc files\n"
     "REBUILD   Rebuild the index from scratch\n"
@@ -43,17 +46,21 @@ constexpr const char* kHelp =
     "\n"
     "The index is kept in Man:Man.index, or next to the command if\n"
     "there is no Man: assign. It is updated when AutoDocs change.\n"
+    "SEE ALSO references found in the index are underlined and listed\n"
+    "with their full names after the entry.\n"
     "\n"
     "Examples:\n"
     "  Man AllocVecTags\n"
     "  Man AllocVecTags SECTION=SYNOPSIS\n"
     "  Man OpenDevice LIB=exec\n"
+    "  Man SEARCH=MEMF_SHARED LIB=exec\n"
     "  Man dos LIST\n";
 
 struct Options {
     std::string name;
     std::string lib;
     std::string section; // comma separated
+    std::string search;
     std::string docPath; // semicolon separated directories
     bool list = false;
     bool files = false;

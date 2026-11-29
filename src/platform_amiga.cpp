@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <vector>
 
-static const char __attribute__((used)) versionTag[] = "$VER: Man 0.2 (29.11.2026)";
+static const char __attribute__((used)) versionTag[] = "$VER: Man 0.3 (29.11.2026)";
 static const char __attribute__((used)) stackCookie[] = "$STACK: 65536";
 
 namespace platform {
@@ -76,7 +76,8 @@ std::optional<int> parseArgs(int argc, char** /*argv*/, Options& options)
         return kReturnFail; // started from Workbench
     }
 
-    enum { ArgName, ArgLib, ArgSection, ArgList, ArgFiles, ArgRebuild, ArgNoColor, ArgDocPath, ArgCount };
+    // Same order as kTemplate.
+    enum { ArgName, ArgLib, ArgSection, ArgSearch, ArgList, ArgFiles, ArgRebuild, ArgNoColor, ArgDocPath, ArgCount };
     int32 array[ArgCount] = {};
 
     // Own RDArgs for the extended help text.
@@ -101,6 +102,9 @@ std::optional<int> parseArgs(int argc, char** /*argv*/, Options& options)
     }
     if (array[ArgSection]) {
         options.section = (const char*)array[ArgSection];
+    }
+    if (array[ArgSearch]) {
+        options.search = (const char*)array[ArgSearch];
     }
     if (array[ArgDocPath]) {
         options.docPath = (const char*)array[ArgDocPath];

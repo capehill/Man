@@ -5,6 +5,7 @@
 #include "autodoc.hpp"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -47,5 +48,29 @@ std::vector<std::string> suggest(const std::vector<autodoc::Entry>& entries, std
                                  size_t maxCount = 5);
 
 size_t editDistanceNoCase(std::string_view a, std::string_view b);
+
+// Case-insensitive substring search; npos if not found.
+size_t findNoCase(std::string_view haystack, std::string_view needle);
+
+// First line after the header line of 'entryText' that 'matches' accepts ('\r' stripped).
+std::optional<std::string_view> findLine(std::string_view entryText, const Matcher& matches);
+
+// A possible entry reference in a SEE ALSO line, e.g. "AllocVec()" or
+// "dos.library/Open()". begin/end are byte positions in the line.
+struct ReferenceToken {
+    size_t begin = 0;
+    size_t end = 0;
+    std::string name; // "AllocVec", "dos.library/Open"; "()" and punctuation removed
+};
+
+// Splits a line at commas and whitespace; skips include files ("exec/io.h", "<...>")
+// and quoted text.
+std::vector<ReferenceToken> tokenizeReferences(std::string_view line);
+
+// Resolves a reference made in entry 'from'. Unqualified names prefer the same
+// library and interface, then a unique match, then a unique ".library" match.
+// Returns nullptr if nothing fits or the choice is ambiguous.
+const autodoc::Entry* resolveReference(const std::vector<autodoc::Entry>& entries, const autodoc::Entry& from,
+                                       std::string_view reference);
 
 } // namespace man

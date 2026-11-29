@@ -1,6 +1,8 @@
 #include "autodoc.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace autodoc {
@@ -295,12 +297,21 @@ std::vector<Entry> scanEntries(std::string_view text)
 
     std::vector<Entry> entries;
     entries.reserve(starts.size());
+    // bsdsocket.doc contains every entry twice; keep the first of identical copies.
+    std::unordered_map<std::string, std::vector<std::string_view>> seen;
     for (size_t i = 0; i < starts.size(); i++) {
         size_t begin = starts[i].offset;
         size_t end = (i + 1 < starts.size()) ? starts[i + 1].offset : text.size();
         while (end > begin && (isBlank(text[end - 1]) || text[end - 1] == '\n')) {
             end--;
         }
+        const std::string_view body = text.substr(begin, end - begin);
+        std::vector<std::string_view>& copies = seen[starts[i].fullName];
+        if (std::find(copies.begin(), copies.end(), body) != copies.end()) {
+            continue;
+        }
+        copies.push_back(body);
+
         Entry e;
         e.fullName = starts[i].fullName;
         setNameFields(e);
