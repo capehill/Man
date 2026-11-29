@@ -1,0 +1,43 @@
+# Host build for development and tests.
+#   make -f makefile.macos          build man-macos
+#   make -f makefile.macos test     run unit tests (and real AutoDoc checks if AutoDocs/ exists)
+
+COMPILER = g++
+CFLAGS = -Wall -Wextra -Wpedantic -Wconversion -std=c++20 -O2 -g
+OBJDIR = obj/macos
+NAME = man-macos
+TESTS = man-tests
+AUTODOCS = AutoDocs
+
+COMMON_SRC = src/autodoc.cpp src/lookup.cpp src/format.cpp src/platform_posix.cpp
+COMMON_OBJS = $(patsubst src/%.cpp,$(OBJDIR)/%.o,$(COMMON_SRC))
+MAIN_OBJ = $(OBJDIR)/main.o
+TEST_OBJ = $(OBJDIR)/tests.o
+DEPS = $(COMMON_OBJS:.o=.d) $(MAIN_OBJ:.o=.d) $(TEST_OBJ:.o=.d)
+
+all: $(NAME)
+
+$(NAME): $(COMMON_OBJS) $(MAIN_OBJ)
+	$(COMPILER) -o $@ $^
+
+$(TESTS): $(COMMON_OBJS) $(TEST_OBJ)
+	$(COMPILER) -o $@ $^
+
+test: $(TESTS)
+	./$(TESTS) $(AUTODOCS)
+
+$(OBJDIR)/%.o: src/%.cpp | $(OBJDIR)
+	$(COMPILER) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+$(OBJDIR)/tests.o: tests/tests.cpp | $(OBJDIR)
+	$(COMPILER) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+$(OBJDIR):
+	mkdir -p $@
+
+clean:
+	rm -rf $(OBJDIR) $(NAME) $(TESTS)
+
+.PHONY: all test clean
+
+-include $(DEPS)

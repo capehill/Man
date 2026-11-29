@@ -1,0 +1,33 @@
+# AmigaOS 4 build (newlib).
+#   make -f makefile.amigaos4
+# Cross compiling: make -f makefile.amigaos4 COMPILER=ppc-amigaos-g++ STRIP=ppc-amigaos-strip
+
+COMPILER = g++
+STRIP = strip
+CFLAGS = -Wall -Wextra -std=c++20 -O2 -ggdb
+LIBS = -lauto
+OBJDIR = obj/amigaos4
+NAME = Man
+
+SRC = src/autodoc.cpp src/lookup.cpp src/format.cpp src/platform_amiga.cpp src/main.cpp
+OBJS = $(patsubst src/%.cpp,$(OBJDIR)/%.o,$(SRC))
+DEPS = $(OBJS:.o=.d)
+
+all: $(NAME)
+
+$(NAME): $(OBJS)
+	$(COMPILER) -o $@.debug $^ $(LIBS)
+	$(STRIP) -o $@ $@.debug
+
+$(OBJDIR)/%.o: src/%.cpp | $(OBJDIR)
+	$(COMPILER) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+$(OBJDIR):
+	mkdir -p $@
+
+clean:
+	rm -rf $(OBJDIR) $(NAME) $(NAME).debug
+
+.PHONY: all clean
+
+-include $(DEPS)

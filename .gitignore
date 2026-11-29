@@ -1,0 +1,9 @@
+# SDK AutoDocs are copyrighted; keep them local only
+/AutoDocs/
+obj/
+/Man
+/man-macos
+/man-tests
+*.o
+*.d
+.DS_Store
