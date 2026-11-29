@@ -279,7 +279,9 @@ vain, jos mittaukset sitä vaativat.
   nimelle, `ESC[0m` palautus) vain kun `IsInteractive(Output())` ja ei `NOCOLOR`.
 - `SEE ALSO` -viittaukset, jotka löytyvät indeksistä, alleviivataan (`ESC[4m`,
   `ESC[24m`). Entryn perään tulostetaan `See also:` -rivi, jossa viittaukset ovat
-  täysin nimin (esim. `exec.library/RemDevice`) kopioitavaksi seuraavaan komentoon.
+  täysin nimin (esim. `graphics.library/AllocBitMap`) kopioitavaksi seuraavaan
+  komentoon. Rivillä ovat vain viittaukset toiseen kirjastoon ja viittaukset,
+  joiden nimi yksinään on moniselitteinen; muut löytyvät pelkällä nimellä.
 - Viittauksen selvitys: ilman etuliitettä ensin sama kirjasto ja interface, sitten
   sama kirjasto, sitten ainoa osuma koko indeksissä ja lopuksi ainoa `.library`-osuma.
   Moniselitteinen viittaus jätetään selvittämättä. Tokenit jaetaan pilkuista ja
@@ -355,9 +357,10 @@ Path Man: ADD
 - AmigaDOS-kuviot, `FILES`, `REBUILD`.
 - `Man:`-assignin tunnistus, `DOCPATH` usealla hakemistolla.
 
-**Vaihe 3 – mukavuudet** (toteutettu 29.11.2026, Amiga-käännös testaamatta)
-- `SEARCH`-vapaatekstihaku.
-- `SEE ALSO` -viittausten selvitys, alleviivaus ja `See also:` -rivi.
+**Vaihe 3 – mukavuudet** (toteutettu ja testattu Amigalla 29.11.2026)
+- `SEARCH`-vapaatekstihaku. Koko indeksin haku kestää Amigalla noin sekunnin.
+- `SEE ALSO` -viittausten selvitys, alleviivaus ja `See also:` -rivi. Rivi rajattiin
+  myöhemmin viittauksiin, joita ei saa auki pelkällä nimellä (Amigalla testaamatta).
 - Oma sivutin jätettiin pois (päätös 29.11.2026); sivutus hoidetaan `More`-komennolla.
   Interaktiivinen sivutin voisi myöhemmin käyttää samaa viittausten selvitystä.
 - Indeksin versio nostettiin 2:een, joten vanha indeksi rakennetaan automaattisesti
@@ -377,3 +380,12 @@ Päätetty (29.11.2026):
    polkuun `Path`-komennolla (kohta 7.1).
 
 Ei avoimia kysymyksiä.
+
+## 10. Julkaisun muistilista
+
+- [ ] Versioksi 1.1 ja julkaisupäivä: `$VER`-merkkijono tiedostossa
+      `src/platform_amiga.cpp`.
+- [ ] Tarkista, ettei nimi `Man` ole jo käytössä Aminetissa tai OS4Depotissa.
+- [ ] Tarkista README:n käyttö- ja asennusohje.
+- [ ] `Man.readme` Aminetin tai OS4Depotin muodossa.
+- [ ] Lisenssi, jos lähdekoodi julkaistaan.

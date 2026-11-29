@@ -256,6 +256,16 @@ const Entry* resolveReference(const std::vector<Entry>& entries, const Entry& fr
     });
 }
 
+bool referenceNeedsFullName(const std::vector<Entry>& entries, const Entry& from, const Entry& target)
+{
+    if (target.library != from.library) {
+        return true;
+    }
+    Query plain;
+    plain.name = target.name;
+    return findExact(entries, plain).size() > 1;
+}
+
 std::vector<std::string> suggest(const std::vector<Entry>& entries, std::string_view name, size_t maxCount)
 {
     if (name.empty()) {

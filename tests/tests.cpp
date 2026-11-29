@@ -505,6 +505,12 @@ void testReferences()
     // Unknown
     CHECK(man::resolveReference(entries, graphicsX, "Nothing") == nullptr);
 
+    // "See also" line: other library or ambiguous name only
+    CHECK(!man::referenceNeedsFullName(entries, entries[0], entries[3])); // exec AllocVec from exec, unique
+    CHECK(man::referenceNeedsFullName(entries, entries[1], entries[3]));  // exec AllocVec from audio.device
+    CHECK(man::referenceNeedsFullName(entries, entries[3], entries[0]));  // OpenDevice is ambiguous
+    CHECK(man::referenceNeedsFullName(entries, entries[7], entries[6]));  // Foo is in two interfaces
+
     // Formatting: underline and footer
     const std::string doc = "\ftest.library/A\n"
                             "\n"

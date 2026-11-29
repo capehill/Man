@@ -73,4 +73,9 @@ std::vector<ReferenceToken> tokenizeReferences(std::string_view line);
 const autodoc::Entry* resolveReference(const std::vector<autodoc::Entry>& entries, const autodoc::Entry& from,
                                        std::string_view reference);
 
+// True if the "See also" line should list 'target' by its full name: it is in
+// another library than 'from', or its name alone is ambiguous in the index.
+bool referenceNeedsFullName(const std::vector<autodoc::Entry>& entries, const autodoc::Entry& from,
+                            const autodoc::Entry& target);
+
 } // namespace man

@@ -33,8 +33,9 @@ Man Alloc#? SEARCH=#?CLEAR LIST ; pattern search, names only
   (`result` matches `RESULTS`, `seealso` matches `SEE ALSO`).
 - `DOCPATH` is a semicolon-separated list of AutoDoc directories, default
   `SDK:Documentation/AutoDocs`.
-- SEE ALSO references found in the index are underlined, and listed with
-  their full names after the entry.
+- SEE ALSO references found in the index are underlined. References to other
+  libraries and ambiguous names are listed with their full names after the
+  entry, ready to copy into the next command.
 - The index is `Man:Man.index`, or `PROGDIR:Man.index` without a `Man:`
   assign. It is built on the first run and updated when AutoDoc files change;
   `REBUILD` builds it from scratch.

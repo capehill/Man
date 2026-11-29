@@ -181,7 +181,14 @@ int showEntries(Printer& out, const Index& index, const EntryList& entries, cons
         }
         first = false;
         std::vector<std::string> lines = result.lines;
-        const std::vector<std::string> references = man::formatReferences(result.references);
+        // Only the references that cannot be reached by their plain name.
+        std::vector<const Entry*> qualified;
+        for (const Entry* r : result.references) {
+            if (man::referenceNeedsFullName(index.entries, *e, *r)) {
+                qualified.push_back(r);
+            }
+        }
+        const std::vector<std::string> references = man::formatReferences(qualified);
         if (!references.empty()) {
             lines.emplace_back();
             lines.insert(lines.end(), references.begin(), references.end());
