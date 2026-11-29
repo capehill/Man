@@ -1,3 +1,7 @@
+// Man - AutoDoc viewer for AmigaOS 4
+// Copyright (C) 2026 Juha Niemimaki
+// SPDX-License-Identifier: Zlib
+
 // Host unit tests. The fixtures below are synthetic text that mimics the
 // quirks found in the SDK AutoDocs (docs/FORMAT.md); the SDK files
 // themselves are not part of the repository.

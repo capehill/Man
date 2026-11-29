@@ -1,3 +1,7 @@
+// Man - AutoDoc viewer for AmigaOS 4
+// Copyright (C) 2026 Juha Niemimaki
+// SPDX-License-Identifier: Zlib
+
 #pragma once
 
 // Turns a parsed entry into output lines. Pure C++, no OS dependencies.

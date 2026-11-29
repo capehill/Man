@@ -1,3 +1,7 @@
+// Man - AutoDoc viewer for AmigaOS 4
+// Copyright (C) 2026 Juha Niemimaki
+// SPDX-License-Identifier: Zlib
+
 #pragma once
 
 // The only OS-dependent part. platform_amiga.cpp implements this on AmigaOS 4,

@@ -1,3 +1,7 @@
+// Man - AutoDoc viewer for AmigaOS 4
+// Copyright (C) 2026 Juha Niemimaki
+// SPDX-License-Identifier: Zlib
+
 #include "autodoc.hpp"
 
 #include <algorithm>
