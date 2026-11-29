@@ -85,8 +85,8 @@ Unix shells treat `#`, `?` and `*` specially, so quote patterns there:
 
 ## Before the 1.1 release
 
-- [ ] Version 1.1 and the release date in the `$VER` string in
-      `src/platform_amiga.cpp`.
+- [x] Version 1.1 in the `$VER` string in `src/platform_amiga.cpp`; update the
+      date (now 29.11.2026) if the release is later.
 - [ ] Check that the name `Man` is not taken on Aminet or OS4Depot.
 - [ ] Review the usage and installation instructions in this README.
 - [ ] `Man.readme` in Aminet or OS4Depot format.
