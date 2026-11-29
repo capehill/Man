@@ -5,7 +5,7 @@
 COMPILER = g++
 STRIP = strip
 CFLAGS = -Wall -Wextra -std=c++20 -O2 -ggdb
-LIBS = -lauto
+LIBS = -lauto -athread=native
 OBJDIR = obj/amigaos4
 NAME = Man
 

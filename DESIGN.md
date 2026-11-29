@@ -317,7 +317,7 @@ Path Man: ADD
 
 **Vaihe 0 – formaatin kartoitus** (tehty 29.11.2026, tulokset kohdassa 3)
 
-**Vaihe 1 – exec.library ilman indeksiä** (toteutettu 29.11.2026, Amiga-käännös testaamatta)
+**Vaihe 1 – exec.library ilman indeksiä** (toteutettu ja testattu Amigalla 29.11.2026)
 - `AutoDocParser`: entryjen skannaus + osiojäsennys, yksikkötestit.
 - `Man NAME [SECTION=…] [LIST]` kovakoodatulla polulla
   `SDK:Documentation/AutoDocs/exec.doc` (ylikirjoitettavissa `DOCPATH`illa).
