@@ -333,7 +333,7 @@ Path Man: ADD
   `SDK:Documentation/AutoDocs/exec.doc` (ylikirjoitettavissa `DOCPATH`illa).
 - Case-insensitive haku, `--background--`, `LIST`, ehdotukset.
 
-**Vaihe 2 – kaikki AutoDocit ja indeksi** (toteutettu 29.11.2026, Amiga-käännös testaamatta)
+**Vaihe 2 – kaikki AutoDocit ja indeksi** (toteutettu ja testattu Amigalla 29.11.2026)
 - Hakemistoskannaus, indeksin rakennus/tallennus/lataus, inkrementaalinen päivitys.
 - Kirjastoprefiksit (`exec/`, `exec.library/`, `IExec->`), `LIB`, moniselitteisyys.
 - AmigaDOS-kuviot, `FILES`, `REBUILD`.
