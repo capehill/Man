@@ -9,7 +9,7 @@ NAME = man-macos
 TESTS = man-tests
 AUTODOCS = AutoDocs
 
-COMMON_SRC = src/autodoc.cpp src/lookup.cpp src/format.cpp src/platform_posix.cpp
+COMMON_SRC = src/autodoc.cpp src/lookup.cpp src/format.cpp src/index.cpp src/platform_posix.cpp
 COMMON_OBJS = $(patsubst src/%.cpp,$(OBJDIR)/%.o,$(COMMON_SRC))
 MAIN_OBJ = $(OBJDIR)/main.o
 TEST_OBJ = $(OBJDIR)/tests.o

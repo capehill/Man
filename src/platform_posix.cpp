@@ -2,8 +2,11 @@
 
 #include "platform.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <regex>
 #include <sstream>
@@ -164,12 +167,20 @@ std::optional<int> parseArgs(int argc, char** argv, Options& options)
             if (!value(i, arg, eq, options.docPath)) {
                 return kReturnFail;
             }
+        } else if (equalsNoCase(key, "LIB") || equalsNoCase(key, "LIBRARY")) {
+            if (!value(i, arg, eq, options.lib)) {
+                return kReturnFail;
+            }
         } else if (equalsNoCase(key, "NAME") && (eq != std::string_view::npos || i + 1 < argc)) {
             if (!value(i, arg, eq, options.name)) {
                 return kReturnFail;
             }
         } else if (equalsNoCase(arg, "LIST")) {
             options.list = true;
+        } else if (equalsNoCase(arg, "FILES")) {
+            options.files = true;
+        } else if (equalsNoCase(arg, "REBUILD")) {
+            options.rebuild = true;
         } else if (equalsNoCase(arg, "NOCOLOR")) {
             options.noColor = true;
         } else if (options.name.empty()) {
@@ -194,6 +205,81 @@ std::optional<std::string> readFile(const std::string& path)
         return std::nullopt;
     }
     return ss.str();
+}
+
+std::optional<std::string> readFileRange(const std::string& path, uint32_t offset, uint32_t length)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return std::nullopt;
+    }
+    in.seekg(std::streamoff(offset));
+    std::string data(length, '\0');
+    in.read(data.data(), std::streamsize(length));
+    if (in.gcount() != std::streamsize(length)) {
+        return std::nullopt;
+    }
+    return data;
+}
+
+bool writeFileAtomic(const std::string& path, std::string_view data)
+{
+    const std::string tmp = path + ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            return false;
+        }
+        out.write(data.data(), std::streamsize(data.size()));
+        if (!out) {
+            std::remove(tmp.c_str());
+            return false;
+        }
+    }
+    if (std::rename(tmp.c_str(), path.c_str()) != 0) {
+        std::remove(tmp.c_str());
+        return false;
+    }
+    return true;
+}
+
+std::optional<std::vector<man::FileInfo>> listDocFiles(const std::string& dir)
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::directory_iterator it(dir, ec);
+    if (ec) {
+        return std::nullopt;
+    }
+    std::vector<man::FileInfo> files;
+    for (const fs::directory_entry& e : it) {
+        const std::string name = e.path().filename().string();
+        if (!e.is_regular_file(ec) || !man::isDocFileName(name)) {
+            continue;
+        }
+        man::FileInfo info;
+        info.path = joinPath(dir, name);
+        info.size = uint64_t(e.file_size(ec));
+        info.stamp = uint64_t(e.last_write_time(ec).time_since_epoch().count());
+        files.push_back(std::move(info));
+    }
+    std::sort(files.begin(), files.end(),
+              [](const man::FileInfo& a, const man::FileInfo& b) { return a.path < b.path; });
+    return files;
+}
+
+std::optional<std::string> indexPath()
+{
+    const char* env = std::getenv("MAN_INDEX"); // host only, for tests
+    return std::string(env && *env ? env : "Man.index");
+}
+
+void init()
+{
+}
+
+void cleanup()
+{
 }
 
 void writeOut(std::string_view text)

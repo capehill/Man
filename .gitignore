@@ -7,3 +7,5 @@ obj/
 *.o
 *.d
 .DS_Store
+/Man.index
+/Man.index.tmp

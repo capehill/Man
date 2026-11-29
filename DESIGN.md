@@ -19,7 +19,7 @@ jäsentäminen.
 Komento käyttää `ReadArgs()`-mallia, jotta se tuntuu Amiga-komennolta.
 
 ```
-Man NAME,LIB=LIBRARY/K,SECTION/K,LIST/S,SEARCH/K,FILES/S,REBUILD/S,NOCOLOR/S,DOCPATH/K
+Man NAME,LIB=LIBRARY/K,SECTION/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOCPATH/K
 ```
 
 | Argumentti   | Merkitys |
@@ -28,7 +28,7 @@ Man NAME,LIB=LIBRARY/K,SECTION/K,LIST/S,SEARCH/K,FILES/S,REBUILD/S,NOCOLOR/S,DOC
 | `LIB`        | Rajaa haun yhteen kirjastoon (moniselitteiset nimet, esim. `Obtain`/`Release`) |
 | `SECTION`    | Näytä vain osio(t): `SYNOPSIS`, `INPUTS`, `RESULT`, `SEE ALSO`… Pilkuilla useita: `SECTION=SYNOPSIS,RESULT` |
 | `LIST`       | Listaa nimet näyttämättä sisältöä (kirjaston kaikki funktiot tai kuvion osumat) |
-| `SEARCH`     | Vapaatekstihaku entryjen sisällöstä (vaihe 3) |
+| `SEARCH`     | Vapaatekstihaku entryjen sisällöstä (vaihe 3, ei vielä mallissa) |
 | `FILES`      | Listaa indeksoidut AutoDoc-tiedostot |
 | `REBUILD`    | Pakota indeksin uudelleenrakennus (vaihe 2) |
 | `NOCOLOR`    | Ei korostuksia |
@@ -184,29 +184,27 @@ AutoDoc-näytteillä, ja vain ohut `Platform`-kerros on Amiga-spesifinen.
 Tietomalli:
 
 ```cpp
-struct DocFile {
+struct FileInfo {             // index.hpp
     std::string path;
     uint64_t    size;
-    DateStamp   stamp;        // vanhentumisen tunnistus
+    uint64_t    stamp;        // muutosaika, alustan oma yksikkö (Amiga: tickit 1978 alkaen)
 };
 
-struct Entry {
-    uint16_t    file;         // indeksi DocFile-taulukkoon
+struct Entry {                // autodoc.hpp
+    std::string fullName;     // "exec.library/debug/StackTrace"
     std::string library;      // "exec.library"
     std::string interface;    // "pci_device", "debug" … tai tyhjä (= pääinterface)
-    std::string name;         // "AllocVecTags"
+    std::string name;         // "StackTrace"
     uint32_t    offset;       // tavuoffset tiedostossa
     uint32_t    length;       // entryn pituus tavuina
-};
-
-struct Section {
-    std::string title;        // "SYNOPSIS"
-    std::string_view body;
+    bool        special;      // "-copyright-", "--background--"
+    uint32_t    file;         // indeksi Index::files-taulukkoon
 };
 ```
 
-Näyttäminen: indeksistä löytyy `(file, offset, length)` → `Seek` + yksi luku, ei
-koko tiedoston lukemista.
+Näyttäminen: indeksistä löytyy `(file, offset, length)` → `ChangeFilePosition` +
+yksi luku, ei koko tiedoston lukemista. Luetun tekstin pitää alkaa entryn nimellä;
+muuten indeksi on vanhentunut ja käyttäjää neuvotaan ajamaan `REBUILD`.
 
 ## 5. Indeksi (vaihe 2)
 
@@ -216,12 +214,17 @@ tiedostoja. Jokaisella haulla skannaaminen olisi hidasta vanhemmalla raudalla.
 **Formaatti:** versioitu tekstitiedosto (helppo debugata, riittävän nopea ~10 000
 entrylle). Binääriformaattiin siirrytään vain jos mittaukset sitä vaativat.
 
+Rivit ovat sarkaimella erotettuja; viimeinen kenttä saa sisältää välilyöntejä.
+Kirjasto, interface ja nimi johdetaan koko nimestä latauksen yhteydessä.
+
 ```
 #MANINDEX 1
-F	0	SDK:Documentation/AutoDocs/exec.doc	412345	17863 734 1200
-E	0	exec.library		AllocVecTags	34567	2890
-E	0	exec.library	debug	StackTrace	98765	1200
+D	SDK:Documentation/AutoDocs
+F	<id>	<koko>	<aikaleima>	SDK:Documentation/AutoDocs/exec.doc
+E	<file-id>	<offset>	<pituus>	exec.library/debug/StackTrace
 ```
+
+Kaikkien SDK:n AutoDocien (171 tiedostoa, 2 957 entryä) indeksi on noin 140 kt.
 
 **Sijainti:** Man-komennon asennushakemisto (päätetty). Hakemisto löydetään näin:
 
@@ -239,10 +242,17 @@ Huomioita:
   rakennettu. Jos lista muuttuu, muuttuneet osat rakennetaan uudelleen.
 - Jos asennushakemisto on kirjoitussuojattu, haku toimii silti suoraan
   skannaamalla (hitaammin), ja käyttäjälle kerrotaan, ettei indeksiä voitu tallentaa.
+- DOS-pyyntöikkunat ("Please insert volume") on kytketty pois koko ajon ajaksi
+  (`SetProcWindow(-1)`), joten puuttuva `DOCPATH`-levy antaa virheen eikä
+  pysäytä komentoa.
+- `Man:`-assignin olemassaolo tarkistetaan `FindDosEntry()`-funktiolla, ei
+  `Lock()`-kutsulla.
 
 **Ylläpito:**
 
-- Puuttuva indeksi → rakennetaan automaattisesti ensimmäisellä ajolla.
+- Puuttuva tai virheellinen indeksi → rakennetaan automaattisesti.
+- Kun tiedostoja pitää lukea, interaktiivisessa shellissä näytetään
+  `Man: indexing N files...`.
 - Jokaisella ajolla verrataan hakemistojen tiedostojen kokoa ja päiväystä
   indeksiin (pelkkä `ExamineDir`, ei tiedostojen lukemista). Muuttuneet tiedostot
   skannataan uudelleen, muut säilyvät.
@@ -250,9 +260,9 @@ Huomioita:
 - Kirjoitus väliaikaistiedostoon ja `Rename()` lopuksi → keskeytys ei korruptoi
   indeksiä.
 
-**Haku:** indeksi ladataan `std::vector<Entry>`-taulukoksi, joka on lajiteltu nimen
-mukaan (case-insensitive) → binäärihaku tarkoille nimille, lineaarinen läpikäynti
-kuvioille ja ehdotuksille.
+**Haku:** indeksi ladataan `std::vector<Entry>`-taulukoksi ja käydään läpi
+lineaarisesti. Noin 3 000 entryllä se riittää; lajittelu ja binäärihaku lisätään
+vain, jos mittaukset sitä vaativat.
 
 ## 6. Tulostus
 
@@ -323,7 +333,7 @@ Path Man: ADD
   `SDK:Documentation/AutoDocs/exec.doc` (ylikirjoitettavissa `DOCPATH`illa).
 - Case-insensitive haku, `--background--`, `LIST`, ehdotukset.
 
-**Vaihe 2 – kaikki AutoDocit ja indeksi**
+**Vaihe 2 – kaikki AutoDocit ja indeksi** (toteutettu 29.11.2026, Amiga-käännös testaamatta)
 - Hakemistoskannaus, indeksin rakennus/tallennus/lataus, inkrementaalinen päivitys.
 - Kirjastoprefiksit (`exec/`, `exec.library/`, `IExec->`), `LIB`, moniselitteisyys.
 - AmigaDOS-kuviot, `FILES`, `REBUILD`.

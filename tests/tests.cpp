@@ -7,6 +7,7 @@
 
 #include "../src/autodoc.hpp"
 #include "../src/format.hpp"
+#include "../src/index.hpp"
 #include "../src/lookup.hpp"
 #include "../src/platform.hpp"
 
@@ -370,6 +371,80 @@ void testPattern()
     CHECK(!platform::compilePattern("(abc"));
 }
 
+void testIndex()
+{
+    CHECK(man::isDocFileName("exec.doc"));
+    CHECK(man::isDocFileName("EXEC.DOC"));
+    CHECK(!man::isDocFileName(".doc"));
+    CHECK(!man::isDocFileName("exec.doc.info"));
+
+    std::vector<std::string> reads;
+    std::string basic = kBasicDoc;
+    const man::FileReader reader = [&](const std::string& path) -> std::optional<std::string> {
+        reads.push_back(path);
+        if (path == "A:basic.doc") {
+            return basic;
+        }
+        if (path == "A:plug.doc") {
+            return kNoFormFeedDoc;
+        }
+        return std::nullopt;
+    };
+
+    std::vector<man::FileInfo> files = {{"A:basic.doc", 100, 1}, {"A:plug.doc", 200, 2}};
+    man::Index index;
+    CHECK_EQ(man::countStaleFiles(index, files), size_t(2));
+    man::UpdateResult r = man::updateIndex(index, {"A:"}, files, reader);
+    CHECK_EQ(r.scanned, size_t(2));
+    CHECK(r.changed);
+    CHECK_EQ(index.entries.size(), size_t(8));
+    CHECK_EQ(index.files.size(), size_t(2));
+
+    // Round trip
+    const std::string text = index.serialize();
+    std::optional<man::Index> parsed = man::Index::parse(text);
+    CHECK(parsed.has_value());
+    if (parsed) {
+        CHECK(parsed->dirs == index.dirs);
+        CHECK_EQ(parsed->files.size(), index.files.size());
+        CHECK_EQ(parsed->entries.size(), index.entries.size());
+        CHECK_EQ(parsed->serialize(), text);
+        const Entry* helper = findByFullName(parsed->entries, "test.library/extra/Helper");
+        CHECK(helper != nullptr && helper->interface == "extra" && helper->file == 0);
+        const Entry* copyright = findByFullName(parsed->entries, "test.library/-copyright-");
+        CHECK(copyright != nullptr && copyright->special);
+    }
+
+    // Nothing changed: no reads
+    reads.clear();
+    CHECK_EQ(man::countStaleFiles(index, files), size_t(0));
+    r = man::updateIndex(index, {"A:"}, files, reader);
+    CHECK(reads.empty());
+    CHECK(!r.changed);
+    CHECK_EQ(index.entries.size(), size_t(8));
+
+    // One file changed, one removed, one unreadable added
+    basic = kNoTocDoc;
+    files = {{"A:basic.doc", 101, 1}, {"A:missing.doc", 5, 5}};
+    reads.clear();
+    r = man::updateIndex(index, {"A:"}, files, reader);
+    CHECK(reads == (std::vector<std::string>{"A:basic.doc", "A:missing.doc"}));
+    CHECK_EQ(r.scanned, size_t(1));
+    CHECK_EQ(r.removed, size_t(1));
+    CHECK(r.errors == std::vector<std::string>{"A:missing.doc"});
+    CHECK(r.changed);
+    CHECK_EQ(index.files.size(), size_t(1));
+    CHECK_EQ(index.entries.size(), size_t(2));
+
+    // Invalid index text
+    CHECK(!man::Index::parse("").has_value());
+    CHECK(!man::Index::parse("#MANINDEX 2\n").has_value());
+    CHECK(!man::Index::parse("#MANINDEX 1\nX\tfoo\n").has_value());
+    CHECK(!man::Index::parse("#MANINDEX 1\nE\t0\t1\t2\tname\n").has_value()); // no file 0
+    CHECK(!man::Index::parse("#MANINDEX 1\nF\t0\tx\t1\tpath\n").has_value());
+    CHECK(man::Index::parse("#MANINDEX 1\n").has_value());
+}
+
 // Checks against the real SDK AutoDocs when a directory is given.
 void testRealAutoDocs(const std::string& dir)
 {
@@ -431,6 +506,27 @@ void testRealAutoDocs(const std::string& dir)
         CHECK(r.lines.size() >= 4);
     }
     CHECK_EQ(man::findExact(entries, man::parseQuery("exec.library/debug/StackTrace")).size(), size_t(1));
+
+    // Whole index: every entry can be read back by offset and starts with its name.
+    const std::optional<std::vector<man::FileInfo>> listed = platform::listDocFiles(dir);
+    CHECK(listed.has_value() && listed->size() == files);
+    if (!listed) {
+        return;
+    }
+    man::Index index;
+    const man::UpdateResult r = man::updateIndex(index, {dir}, *listed, platform::readFile);
+    CHECK(r.errors.empty());
+    CHECK_EQ(index.entries.size(), entryCount);
+    size_t bad = 0;
+    for (const Entry& e : index.entries) {
+        const std::optional<std::string> text = platform::readFileRange(index.files[e.file].path, e.offset, e.length);
+        if (!text || text->compare(0, e.fullName.size(), e.fullName) != 0) {
+            bad++;
+        }
+    }
+    CHECK_EQ(bad, size_t(0));
+    const std::optional<man::Index> parsed = man::Index::parse(index.serialize());
+    CHECK(parsed.has_value() && parsed->entries.size() == index.entries.size());
 }
 
 } // namespace
@@ -446,6 +542,7 @@ int main(int argc, char** argv)
     testFormat();
     testQuery();
     testPattern();
+    testIndex();
     if (argc > 1) {
         testRealAutoDocs(argv[1]);
     }

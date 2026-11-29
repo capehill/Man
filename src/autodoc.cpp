@@ -189,6 +189,15 @@ NameParts splitName(std::string_view fullName)
     return parts;
 }
 
+void setNameFields(Entry& entry)
+{
+    NameParts parts = splitName(entry.fullName);
+    entry.library = std::move(parts.library);
+    entry.interface = std::move(parts.interface);
+    entry.name = std::move(parts.name);
+    entry.special = isSpecialName(entry.name);
+}
+
 bool isSpecialName(std::string_view name)
 {
     return name.size() >= 3 && name.front() == '-' && name.back() == '-';
@@ -294,11 +303,7 @@ std::vector<Entry> scanEntries(std::string_view text)
         }
         Entry e;
         e.fullName = starts[i].fullName;
-        NameParts parts = splitName(e.fullName);
-        e.library = std::move(parts.library);
-        e.interface = std::move(parts.interface);
-        e.name = std::move(parts.name);
-        e.special = isSpecialName(e.name);
+        setNameFields(e);
         e.offset = uint32_t(begin);
         e.length = uint32_t(end - begin);
         entries.push_back(std::move(e));

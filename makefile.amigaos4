@@ -9,7 +9,7 @@ LIBS = -lauto -athread=native
 OBJDIR = obj/amigaos4
 NAME = Man
 
-SRC = src/autodoc.cpp src/lookup.cpp src/format.cpp src/platform_amiga.cpp src/main.cpp
+SRC = src/autodoc.cpp src/lookup.cpp src/format.cpp src/index.cpp src/platform_amiga.cpp src/main.cpp
 OBJS = $(patsubst src/%.cpp,$(OBJDIR)/%.o,$(SRC))
 DEPS = $(OBJS:.o=.d)
 

@@ -2,14 +2,14 @@
 
 Shows AutoDoc entries in the AmigaOS 4 shell, like `man` on Unix.
 
-Status: phase 1. Only `exec.doc` is read; an index of all AutoDocs comes in
-phase 2. See [DESIGN.md](DESIGN.md) (in Finnish) for the plan and the AutoDoc
-format notes.
+Status: phase 2. All AutoDocs in the AutoDoc directories are indexed.
+See [DESIGN.md](DESIGN.md) (in Finnish) for the plan and the AutoDoc format
+notes.
 
 ## Usage
 
 ```
-Man NAME,SECTION/K,LIST/S,NOCOLOR/S,DOCPATH/K
+Man NAME,LIB=LIBRARY/K,SECTION/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOCPATH/K
 ```
 
 ```
@@ -18,7 +18,10 @@ Man AllocVecTags SECTION=SYNOPSIS,RESULT
 Man exec.library/debug/StackTrace
 Man "IExec->AllocVec"          ; quotes needed, '>' redirects in the shell
 Man #?Semaphore#?              ; AmigaDOS pattern, lists matches
+Man OpenDevice LIB=exec        ; several devices document OpenDevice too
+Man dos                        ; introduction entries, or the entry list
 Man exec LIST                  ; all exec.library entries
+Man FILES                      ; indexed AutoDoc files
 ```
 
 - `Man ?` shows the template; typing `?` again at the prompt shows help.
@@ -27,6 +30,9 @@ Man exec LIST                  ; all exec.library entries
   (`result` matches `RESULTS`, `seealso` matches `SEE ALSO`).
 - `DOCPATH` is a semicolon-separated list of AutoDoc directories, default
   `SDK:Documentation/AutoDocs`.
+- The index is `Man:Man.index`, or `PROGDIR:Man.index` without a `Man:`
+  assign. It is built on the first run and updated when AutoDoc files change;
+  `REBUILD` builds it from scratch.
 - Return codes: 0 found, 5 not found or ambiguous, 10 file error, 20 bad arguments.
 
 ## Installation
