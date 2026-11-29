@@ -83,6 +83,11 @@ Unix shells treat `#`, `?` and `*` specially, so quote patterns there:
 - Choices that the code alone does not explain, such as why `SEARCH` is plain text
   and how the index is replaced, are in [docs/FORMAT.md](docs/FORMAT.md).
 
+## License
+
+zlib license, see [LICENSE](LICENSE). The AmigaOS 4 SDK AutoDocs that Man reads
+are not part of this project and keep their own terms.
+
 ## Before the 1.1 release
 
 - [x] Version 1.1 in the `$VER` string in `src/platform_amiga.cpp`; update the
@@ -90,4 +95,4 @@ Unix shells treat `#`, `?` and `*` specially, so quote patterns there:
 - [ ] Check that the name `Man` is not taken on Aminet or OS4Depot.
 - [ ] Review the usage and installation instructions in this README.
 - [ ] `Man.readme` in Aminet or OS4Depot format.
-- [ ] A license, if the source is published.
+- [x] A license: zlib, see [LICENSE](LICENSE).
