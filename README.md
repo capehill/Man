@@ -26,6 +26,7 @@ Man FILES                      ; indexed AutoDoc files
 Man SEARCH=MEMF_SHARED LIB=exec ; entries mentioning MEMF_SHARED
 Man Alloc#? SEARCH=#?CLEAR LIST ; pattern search, names only
 Man SEARCH=#include LIB=dos    ; plain text: #, (), | and * are literal
+Man SEARCH="struct Task **"    ; quote the value only; ** is * in quotes
 ```
 
 - `Man ?` shows the template; typing `?` again at the prompt shows help.

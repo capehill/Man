@@ -22,8 +22,8 @@ struct Entry {
     std::string name;      // "StackTrace"
     uint32_t offset = 0;   // byte offset of the header line (after any form feed)
     uint32_t length = 0;   // entry length in bytes, trailing blank lines excluded
-    bool special = false;  // "-copyright-", "--background--" etc.
     uint32_t file = 0;     // index into Index::files; set by the index, 0 otherwise
+    bool special = false;  // "-copyright-", "--background--" etc.
 };
 
 // Fills library, interface, name and special from fullName.
