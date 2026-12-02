@@ -3,8 +3,9 @@
 
 COMPILER = ppc-amigaos-g++
 STRIP = ppc-amigaos-strip
-CFLAGS = -Wall -Wextra -std=c++20 -O2 -gstabs
-LIBS = -lauto -athread=native
+# -Os and section garbage collection keep the binary small.
+CFLAGS = -Wall -Wextra -std=c++20 -Os -gstabs -ffunction-sections -fdata-sections
+LIBS = -lauto -athread=native -Wl,--gc-sections
 OBJDIR = obj/amigaos4
 NAME = Man
 
