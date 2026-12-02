@@ -29,6 +29,9 @@ Man SEARCH=#include LIB=dos    ; plain text: #, (), | and * are literal
 Man SEARCH="struct Task **"    ; quote the value only; ** is * in quotes
 ```
 
+- Long entries can be paged with `Man AllocVecTags | More`. AmigaShell pipes
+  need the pipe character set first: `Set _pchar "|"`, e.g. in
+  `S:Shell-Startup`.
 - `Man ?` shows the template; typing `?` again at the prompt shows help.
 - Names are case-insensitive. A library or interface prefix narrows the search.
 - `SECTION` takes a comma-separated list; plural and spaces are ignored
@@ -47,12 +50,25 @@ Man SEARCH="struct Task **"    ; quote the value only; ** is * in quotes
 
 ## Installation
 
+Man reads the SDK AutoDocs, so it lives in the SDK, in a directory of its own
+where it also keeps its index:
+
+```
+MakeDir SDK:Tools/Man
+Copy Man SDK:Tools/Man/
+```
+
+Add to `S:User-Startup`, after the SDK's own lines so that `SDK:` exists:
+
 ```
 ;BEGIN Man
-Assign Man: SYS:Utilities/Man
+Assign Man: SDK:Tools/Man
 Path Man: ADD
 ;END Man
 ```
+
+The index (`Man.index`) is built on the first run. Reinstalling the SDK may
+remove the directory; copy `Man` back and the index is rebuilt.
 
 ## Building
 

@@ -18,11 +18,14 @@ collection, `-athread=native`). Most of it is probably libstdc++.
 
 ## Pager
 
-Long entries scroll past; `Man Foo | More` pages them. A built-in pager would
-work only when the output is a console and longer than the window: ask the
-console for the window height, read single keys in raw mode (space = page,
-Return = line, q = quit), and add a `NOPAGE` switch. Wait for user feedback
-after a release.
+Long entries scroll past; `Man Foo | More` pages them once the shell's pipe
+character is set (`Set _pchar "|"`; without it Man gets `|` and `More` as
+arguments and reports "wrong number of arguments"). More reads the pipe fine.
+
+A built-in pager would work only when the output is a console and longer than
+the window: ask the console for the window height, read single keys in raw mode
+(space = page, Return = line, q = quit), and add a `NOPAGE` switch. Wait for
+user feedback after a release.
 
 ## C library functions
 
