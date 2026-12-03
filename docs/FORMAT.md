@@ -2,7 +2,7 @@
 
 What the parser and the index assume, and why. The observations come from the
 AmigaOS 4 SDK AutoDocs (171 files, 6.2 MB, about 2,900 entries). The SDK files
-are not in this repository; `make -f makefile.macos test` checks against them
+are not in this repository; `make -f makefile.host test` checks against them
 when they are copied to `AutoDocs/`.
 
 ## Layout

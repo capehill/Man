@@ -1,11 +1,11 @@
-# Host build for development and tests.
-#   make -f makefile.macos          build man-macos
-#   make -f makefile.macos test     run unit tests (and real AutoDoc checks if AutoDocs/ exists)
+# Host build (macOS, Linux) for development and tests.
+#   make -f makefile.host          build man-host
+#   make -f makefile.host test     run unit tests (and real AutoDoc checks if AutoDocs/ exists)
 
 COMPILER = g++
 CFLAGS = -Wall -Wextra -Wpedantic -Wconversion -std=c++20 -O2 -g
-OBJDIR = obj/macos
-NAME = man-macos
+OBJDIR = obj/host
+NAME = man-host
 TESTS = man-tests
 AUTODOCS = AutoDocs
 

@@ -2,7 +2,7 @@
 /AutoDocs/
 obj/
 /Man
-/man-macos
+/man-host
 /man-tests
 *.o
 *.d

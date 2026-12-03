@@ -78,16 +78,16 @@ On AmigaOS 4 (newlib), or with an AmigaOS 4 cross compiler (`ppc-amigaos-g++`):
 make -f makefile.amigaos4
 ```
 
-On macOS, for development; `test` also checks against the real AutoDocs if
-they are copied to `AutoDocs/` (not part of the repository):
+On macOS or Linux, for development; `test` also checks against the real
+AutoDocs if they are copied to `AutoDocs/` (not part of the repository):
 
 ```
-make -f makefile.macos
-make -f makefile.macos test
+make -f makefile.host
+make -f makefile.host test
 ```
 
 Unix shells treat `#`, `?` and `*` specially, so quote patterns there:
-`./man-macos '#?Semaphore#?'`.
+`./man-host '#?Semaphore#?'`.
 
 ## Design notes
 
