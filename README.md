@@ -4,8 +4,12 @@ Shows AutoDoc entries in the AmigaOS 4 shell, like `man` on Unix.
 
 Version 1.1, the first release. All AutoDocs in the AutoDoc directories are
 indexed and searchable, and SEE ALSO references are resolved.
-See [docs/FORMAT.md](docs/FORMAT.md) for the AutoDoc format quirks, parser
-rules and the index format.
+
+## Requirements
+
+- AmigaOS 4.1
+- The AmigaOS 4 SDK, installed with its `SDK:` assign: Man reads the AutoDocs
+  in `SDK:Documentation/AutoDocs`
 
 ## Usage
 
@@ -17,16 +21,17 @@ Man NAME,LIB=LIBRARY/K,SECTION/K,SEARCH/K,LIST/S,FILES/S,REBUILD/S,NOCOLOR/S,DOC
 Man AllocVecTags
 Man AllocVecTags SECTION=SYNOPSIS,RESULT
 Man exec.library/debug/StackTrace
-Man "IExec->AllocVec"          ; quotes needed, '>' redirects in the shell
-Man #?Semaphore#?              ; AmigaDOS pattern, lists matches
-Man OpenDevice LIB=exec        ; several devices document OpenDevice too
-Man dos                        ; introduction entries, or the entry list
-Man exec LIST                  ; all exec.library entries
-Man FILES                      ; indexed AutoDoc files
-Man SEARCH=MEMF_SHARED LIB=exec ; entries mentioning MEMF_SHARED
-Man Alloc#? SEARCH=#?CLEAR LIST ; pattern search, names only
-Man SEARCH=#include LIB=dos    ; plain text: #, (), | and * are literal
-Man SEARCH="struct Task **"    ; quote the value only; ** is * in quotes
+Man "IExec->AllocVec"            ; quotes needed, '>' redirects in the shell
+Man #?Semaphore#?                ; AmigaDOS pattern, lists matches
+Man OpenDevice LIB=exec          ; several devices document OpenDevice too
+Man dos                          ; introduction entries, or the entry list
+Man exec LIST                    ; all exec.library entries
+Man commands/IF                  ; internal shell commands, from shell.doc
+Man FILES                        ; indexed AutoDoc files
+Man SEARCH=MEMF_SHARED LIB=exec  ; entries mentioning MEMF_SHARED
+Man Alloc#? SEARCH=#?CLEAR LIST  ; pattern search, names only
+Man SEARCH=#include LIB=dos      ; plain text: #, (), | and * are literal
+Man SEARCH="struct Task **"      ; quote the value only; ** is * in quotes
 ```
 
 - Long entries can be paged with `Man AllocVecTags | More`. AmigaShell pipes
@@ -39,7 +44,8 @@ Man SEARCH="struct Task **"    ; quote the value only; ** is * in quotes
 - `DOCPATH` is a semicolon-separated list of AutoDoc directories, default
   `SDK:Documentation/AutoDocs`.
 - `SEARCH` is plain, case-insensitive text; it is an AmigaDOS pattern only if it
-  contains `#?`, e.g. `SEARCH=#?(MEMF_ANY|MEMF_CLEAR)`.
+  contains `#?`, e.g. `SEARCH="#?(MEMF_ANY|MEMF_CLEAR)"` (quoted, as `|` is
+  the shell's pipe character).
 - SEE ALSO references found in the index are underlined. References to other
   libraries and ambiguous names are listed with their full names after the
   entry, ready to copy into the next command.
@@ -76,8 +82,12 @@ Path Man: ADD
 ;END Man
 ```
 
-The index (`Man.index`) is built on the first run. Reinstalling the SDK may
+The lines take effect after a reboot; to use Man at once, run them in the shell
+too. The index (`Man.index`) is built on the first run. Reinstalling the SDK may
 remove the directory; copy `Man` back and the index is rebuilt.
+
+To uninstall, delete `SDK:Tools/Man` and remove the `;BEGIN Man` ... `;END Man`
+block from `S:User-Startup`.
 
 ## Building
 
@@ -113,15 +123,3 @@ Unix shells treat `#`, `?` and `*` specially, so quote patterns there:
 
 zlib license, see [LICENSE](LICENSE). The AmigaOS 4 SDK AutoDocs that Man reads
 are not part of this project and keep their own terms.
-
-## Before the 1.1 release
-
-- [x] Version 1.1 (4.12.2026) in the `$VER` string in `src/platform_amiga.cpp`;
-      update the date if the release is later.
-- [x] Status line in this README.
-- [x] Name: no similar AutoDoc tool found on Aminet or OS4Depot; keep `Man`.
-- [ ] Review the usage and installation instructions in this README.
-- [x] Release text: OS4Depot accepts Markdown, so this README is used as is.
-      Aminet is left out for now.
-- [ ] Remove this checklist from the README before uploading.
-- [x] A license: zlib, see [LICENSE](LICENSE).

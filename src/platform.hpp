@@ -39,7 +39,7 @@ constexpr const char* kHelp =
     "          Plural and spaces are ignored: result, seealso\n"
     "SEARCH    List entries whose text contains this, with the first\n"
     "          matching line. Plain text, case-insensitive; an AmigaDOS\n"
-    "          pattern only if it contains #?: SEARCH=#?(MEMF_ANY|MEMF_CLEAR)\n"
+    "          pattern only if it contains #?: SEARCH=\"#?(A|B)\"\n"
     "          NAME or LIB limits the entries searched. In quotes,\n"
     "          write * as **: SEARCH=\"struct Task **\"\n"
     "LIST      List entry names instead of showing an entry\n"
