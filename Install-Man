@@ -1,0 +1,59 @@
+; Install-Man - installs Man into SDK:Tools/Man
+;
+; Usage: in the directory that contains Man and this script:
+;   Execute Install-Man
+;
+; Copies Man to SDK:Tools/Man, adds the Man: assign and the path to
+; S:User-Startup (once), sets them for this shell and builds the index.
+
+FailAt 21
+
+Assign >NIL: SDK: EXISTS
+IF WARN
+  Echo "The SDK: assign was not found. Install the AmigaOS 4 SDK first."
+  QUIT 10
+ENDIF
+
+IF NOT EXISTS Man
+  Echo "Run this script in the directory that contains Man."
+  QUIT 10
+ENDIF
+
+IF NOT EXISTS SDK:Tools/Man
+  MakeDir SDK:Tools/Man ALL
+  IF ERROR
+    Echo "Cannot create SDK:Tools/Man."
+    QUIT 10
+  ENDIF
+ENDIF
+
+Copy Man SDK:Tools/Man/ CLONE QUIET
+IF ERROR
+  Echo "Cannot copy Man to SDK:Tools/Man."
+  QUIT 10
+ENDIF
+
+; User-Startup: add the block only if Man: is not assigned there yet.
+IF EXISTS S:User-Startup
+  Search >NIL: S:User-Startup "Assign Man:" QUIET
+  IF NOT WARN
+    Echo "S:User-Startup already assigns Man:, check that it points to"
+    Echo "SDK:Tools/Man."
+    SKIP Session
+  ENDIF
+ENDIF
+
+Echo >>S:User-Startup ""
+Echo >>S:User-Startup ";BEGIN Man"
+Echo >>S:User-Startup "Assign Man: SDK:Tools/Man"
+Echo >>S:User-Startup "Path Man: ADD"
+Echo >>S:User-Startup ";END Man"
+Echo "Added Man to S:User-Startup."
+
+LAB Session
+; The same settings for this shell, so Man works without a reboot.
+Assign Man: SDK:Tools/Man
+Path Man: ADD
+
+Man:Man REBUILD
+Echo "Man is installed. Try: Man AllocVec"

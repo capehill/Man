@@ -2,8 +2,8 @@
 
 Shows AutoDoc entries in the AmigaOS 4 shell, like `man` on Unix.
 
-Status: working on AmigaOS 4, not released yet. All AutoDocs in the AutoDoc
-directories are indexed and searchable, and SEE ALSO references are resolved.
+Version 1.1, the first release. All AutoDocs in the AutoDoc directories are
+indexed and searchable, and SEE ALSO references are resolved.
 See [docs/FORMAT.md](docs/FORMAT.md) for the AutoDoc format quirks, parser
 rules and the index format.
 
@@ -51,7 +51,16 @@ Man SEARCH="struct Task **"    ; quote the value only; ** is * in quotes
 ## Installation
 
 Man reads the SDK AutoDocs, so it lives in the SDK, in a directory of its own
-where it also keeps its index:
+where it also keeps its index. In the unpacked archive, run:
+
+```
+Execute Install-Man
+```
+
+The script copies Man to `SDK:Tools/Man`, adds the lines below to
+`S:User-Startup` unless `Man:` is already assigned there, and builds the index.
+
+To install by hand:
 
 ```
 MakeDir SDK:Tools/Man
@@ -107,9 +116,12 @@ are not part of this project and keep their own terms.
 
 ## Before the 1.1 release
 
-- [x] Version 1.1 in the `$VER` string in `src/platform_amiga.cpp`; update the
-      date (now 29.11.2026) if the release is later.
-- [ ] Check that the name `Man` is not taken on Aminet or OS4Depot.
+- [x] Version 1.1 (4.12.2026) in the `$VER` string in `src/platform_amiga.cpp`;
+      update the date if the release is later.
+- [x] Status line in this README.
+- [x] Name: no similar AutoDoc tool found on Aminet or OS4Depot; keep `Man`.
 - [ ] Review the usage and installation instructions in this README.
-- [ ] `Man.readme` in Aminet or OS4Depot format.
+- [x] Release text: OS4Depot accepts Markdown, so this README is used as is.
+      Aminet is left out for now.
+- [ ] Remove this checklist from the README before uploading.
 - [x] A license: zlib, see [LICENSE](LICENSE).

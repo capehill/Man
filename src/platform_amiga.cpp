@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <vector>
 
-static const char __attribute__((used)) versionTag[] = "$VER: Man 1.1 (29.11.2026)";
+static const char __attribute__((used)) versionTag[] = "$VER: Man 1.1 (4.12.2026)";
 static const char __attribute__((used)) stackCookie[] = "$STACK: 65536";
 
 namespace platform {
