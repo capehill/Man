@@ -12,8 +12,11 @@
 #include <algorithm>
 #include <vector>
 
-static const char __attribute__((used)) versionTag[] = "$VER: Man 1.1 (4.12.2026)";
-static const char __attribute__((used)) stackCookie[] = "$STACK: 65536";
+// Nothing references these, so --gc-sections would drop them ("used" only stops
+// the compiler). makefile.amigaos4 keeps them with -Wl,-u,<name>, which needs
+// external linkage, hence extern "C".
+extern "C" const char __attribute__((used)) ManVersionTag[] = "$VER: Man 1.1 (4.12.2026)";
+extern "C" const char __attribute__((used)) ManStackCookie[] = "$STACK: 65536";
 
 namespace platform {
 

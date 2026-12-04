@@ -5,7 +5,8 @@ COMPILER = ppc-amigaos-g++
 STRIP = ppc-amigaos-strip
 # -Os and section garbage collection keep the binary small.
 CFLAGS = -Wall -Wextra -std=c++20 -Os -gstabs -ffunction-sections -fdata-sections
-LIBS = -lauto -athread=native -Wl,--gc-sections
+# -u keeps the $VER and $STACK strings, which --gc-sections would remove.
+LIBS = -lauto -athread=native -Wl,--gc-sections -Wl,-u,ManVersionTag -Wl,-u,ManStackCookie
 OBJDIR = obj/amigaos4
 NAME = Man
 
